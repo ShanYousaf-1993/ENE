@@ -31,6 +31,28 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToLong
 
+enum class AppRole {
+    AUTH,
+    CUSTOMER,
+    ADMIN
+}
+
+data class CustomerProfile(
+    val name: String,
+    val email: String,
+    val phone: String,
+    val registeredAtMillis: Long,
+    val isSyncedToUsersSheet: Boolean
+)
+
+enum class MenuCategory(val label: String) {
+    ALL("All"),
+    FAST_FOOD("Fast Food"),
+    DESI("Desi & Karahi"),
+    BBQ("BBQ"),
+    DRINKS("Drinks & Chai")
+}
+
 enum class OrderType(val label: String, val icon: ImageVector) {
     DINE_IN("Dine-In", Icons.Rounded.Restaurant),
     TAKEAWAY("Takeaway", Icons.Rounded.TakeoutDining),
@@ -76,8 +98,63 @@ data class MenuItem(
     val pricePkr: Long,
     val tag: String,
     val icon: ImageVector,
-    val accentColor: Color
+    val accentColor: Color,
+    val category: MenuCategory = MenuCategory.FAST_FOOD,
+    val description: String = ""
 )
+
+data class HotDeal(
+    val id: String,
+    val title: String,
+    val subtitle: String,
+    val badge: String,
+    val originalPricePkr: Long,
+    val dealPricePkr: Long,
+    val accentColor: Color
+) {
+    val savingsPkr: Long get() = (originalPricePkr - dealPricePkr).coerceAtLeast(0L)
+}
+
+object DefaultDealsCatalog {
+    val deals: List<HotDeal> = listOf(
+        HotDeal(
+            id = "deal_zinger_duo",
+            title = "Zinger Duo Combo",
+            subtitle = "2x Crispy Zinger Burgers + 1x Masala Fries + 2x Cold Drinks",
+            badge = "BEST SELLER",
+            originalPricePkr = 1590,
+            dealPricePkr = 1250,
+            accentColor = Color(0xFFF59E0B)
+        ),
+        HotDeal(
+            id = "deal_family_karahi",
+            title = "Faisalabad Family Karahi",
+            subtitle = "Full Chicken Karahi + 4x Naan + Mint Raita + 1.5L Cold Drink",
+            badge = "FAMILY FEAST",
+            originalPricePkr = 2150,
+            dealPricePkr = 1790,
+            accentColor = Color(0xFFEF4444)
+        ),
+        HotDeal(
+            id = "deal_biryani_lunch",
+            title = "Royal Biryani Box",
+            subtitle = "Special Chicken Biryani + Shami Kabab + Chilled Cold Drink",
+            badge = "LUNCH SPECIAL",
+            originalPricePkr = 720,
+            dealPricePkr = 580,
+            accentColor = Color(0xFFFB923C)
+        ),
+        HotDeal(
+            id = "deal_pizza_party",
+            title = "Oven Fresh Pizza Deal",
+            subtitle = "1x Large Special Pizza + Crispy Masala Fries + 2x Drinks",
+            badge = "HOT DEAL",
+            originalPricePkr = 1690,
+            dealPricePkr = 1390,
+            accentColor = Color(0xFFFBBF24)
+        )
+    )
+}
 
 object DefaultMenuCatalog {
     val items: List<MenuItem> = listOf(
@@ -87,7 +164,9 @@ object DefaultMenuCatalog {
             pricePkr = 550,
             tag = "Fast Food",
             icon = Icons.Rounded.LunchDining,
-            accentColor = Color(0xFFF59E0B)
+            accentColor = Color(0xFFF59E0B),
+            category = MenuCategory.FAST_FOOD,
+            description = "Crispy golden chicken fillet, melted cheese & signature ENE garlic mayo"
         ),
         MenuItem(
             id = "biryani",
@@ -95,7 +174,9 @@ object DefaultMenuCatalog {
             pricePkr = 480,
             tag = "Desi",
             icon = Icons.Rounded.RiceBowl,
-            accentColor = Color(0xFFFB923C)
+            accentColor = Color(0xFFFB923C),
+            category = MenuCategory.DESI,
+            description = "Aromatic saffron basmati rice layered with spicy Faisalabadi chicken"
         ),
         MenuItem(
             id = "karahi",
@@ -103,7 +184,9 @@ object DefaultMenuCatalog {
             pricePkr = 1450,
             tag = "Special",
             icon = Icons.Rounded.LocalFireDepartment,
-            accentColor = Color(0xFFEF4444)
+            accentColor = Color(0xFFEF4444),
+            category = MenuCategory.DESI,
+            description = "Freshly wok-cooked chicken karahi with tomatoes, ginger & green chilies"
         ),
         MenuItem(
             id = "pizza",
@@ -111,7 +194,9 @@ object DefaultMenuCatalog {
             pricePkr = 1200,
             tag = "Oven Fresh",
             icon = Icons.Rounded.LocalPizza,
-            accentColor = Color(0xFFFBBF24)
+            accentColor = Color(0xFFFBBF24),
+            category = MenuCategory.FAST_FOOD,
+            description = "Stone-baked crust loaded with tikka chicken, olives & stretchy mozzarella"
         ),
         MenuItem(
             id = "fries",
@@ -119,7 +204,9 @@ object DefaultMenuCatalog {
             pricePkr = 250,
             tag = "Sides",
             icon = Icons.Rounded.Fastfood,
-            accentColor = Color(0xFFEAB308)
+            accentColor = Color(0xFFEAB308),
+            category = MenuCategory.FAST_FOOD,
+            description = "Crunchy hand-cut golden fries tossed in tangy chat masala"
         ),
         MenuItem(
             id = "cold_drink",
@@ -127,7 +214,9 @@ object DefaultMenuCatalog {
             pricePkr = 120,
             tag = "Chilled",
             icon = Icons.Rounded.LocalDrink,
-            accentColor = Color(0xFF38BDF8)
+            accentColor = Color(0xFF38BDF8),
+            category = MenuCategory.DRINKS,
+            description = "Ice-cold soft drink served fresh with your meal"
         ),
         MenuItem(
             id = "bbq_kabab",
@@ -135,7 +224,9 @@ object DefaultMenuCatalog {
             pricePkr = 650,
             tag = "BBQ",
             icon = Icons.Rounded.OutdoorGrill,
-            accentColor = Color(0xFFF97316)
+            accentColor = Color(0xFFF97316),
+            category = MenuCategory.BBQ,
+            description = "Smoky charcoal-grilled spiced skewers served with fresh mint chutney"
         ),
         MenuItem(
             id = "chai",
@@ -143,7 +234,9 @@ object DefaultMenuCatalog {
             pricePkr = 150,
             tag = "Hot",
             icon = Icons.Rounded.LocalCafe,
-            accentColor = Color(0xFFD97706)
+            accentColor = Color(0xFFD97706),
+            category = MenuCategory.DRINKS,
+            description = "Rich slow-simmered cardamom milk tea brewed fresh"
         )
     )
 }

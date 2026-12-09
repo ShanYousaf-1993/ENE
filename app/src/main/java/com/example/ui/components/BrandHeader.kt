@@ -19,19 +19,24 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Storefront
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -56,6 +61,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -63,6 +69,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.data.API_URL
+import com.example.data.APPS_SCRIPT_TEMPLATE
 import com.example.ui.theme.BrandAmber
 import com.example.ui.theme.BrandAmberBright
 import com.example.ui.theme.BrandAmberContainer
@@ -75,16 +82,12 @@ import com.example.ui.theme.DarkSurfaceElevated
 import com.example.ui.theme.EmeraldSale
 import com.example.ui.theme.EmeraldSaleContainer
 import com.example.ui.theme.JetBrainsMono
+import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
 @Composable
-fun EatAndEarnHeader(
-    isApiConfigured: Boolean,
-    pendingSyncCount: Int,
-    isSyncing: Boolean,
-    onOpenSettings: () -> Unit,
-    onRefreshClick: () -> Unit,
+fun CustomerHeader(
     modifier: Modifier = Modifier
 ) {
     Box(
@@ -92,12 +95,11 @@ fun EatAndEarnHeader(
             .fillMaxWidth()
             .background(DarkSlateDeep)
     ) {
-        // Subtle atmospheric culinary banner art behind the top header
         Image(
             painter = painterResource(id = R.drawable.img_ene_kitchen_banner_1796811960037),
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            alpha = 0.28f,
+            alpha = 0.25f,
             modifier = Modifier.matchParentSize()
         )
         Box(
@@ -122,36 +124,12 @@ fun EatAndEarnHeader(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // Brand Logo Badge (ENE) + Title
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.weight(1f)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(
-                            Brush.linearGradient(
-                                colors = listOf(BrandAmberBright, BrandAmber)
-                            )
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "ENE",
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontFamily = JetBrainsMono,
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 14.sp,
-                            letterSpacing = 0.5.sp
-                        ),
-                        color = Color(0xFF1A1002)
-                    )
-                }
-
+                EneLogoBadge()
                 Spacer(modifier = Modifier.width(12.dp))
-
                 Column {
                     Text(
                         text = "Eat & Earn",
@@ -182,10 +160,108 @@ fun EatAndEarnHeader(
                 }
             }
 
-            // Right Controls: Sheets Connection Status Pill + Sync Button
+            Surface(
+                shape = RoundedCornerShape(999.dp),
+                color = EmeraldSaleContainer,
+                border = BorderStroke(1.dp, EmeraldSale.copy(alpha = 0.5f))
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(7.dp)
+                            .clip(CircleShape)
+                            .background(EmeraldSale)
+                    )
+                    Text(
+                        text = "Open Now",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = EmeraldSale
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun EatAndEarnHeader(
+    isApiConfigured: Boolean,
+    pendingSyncCount: Int,
+    isSyncing: Boolean,
+    onOpenSettings: () -> Unit,
+    onRefreshClick: () -> Unit,
+    onSwitchToCustomer: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .background(DarkSlateDeep)
+    ) {
+        Image(
+            painter = painterResource(id = R.drawable.img_ene_kitchen_banner_1796811960037),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alpha = 0.28f,
+            modifier = Modifier.matchParentSize()
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(
+                    Brush.horizontalGradient(
+                        colors = listOf(
+                            DarkSlateDeep.copy(alpha = 0.94f),
+                            DarkSlateBg.copy(alpha = 0.78f),
+                            DarkSlateDeep.copy(alpha = 0.85f)
+                        )
+                    )
+                )
+        )
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                modifier = Modifier.weight(1f)
+            ) {
+                EneLogoBadge()
+                Spacer(modifier = Modifier.width(10.dp))
+                Column {
+                    Text(
+                        text = "Eat & Earn",
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 17.sp,
+                            letterSpacing = (-0.3).sp
+                        ),
+                        color = TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "Admin POS • Faisalabad",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = BrandAmberSoft,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
@@ -200,20 +276,20 @@ fun EatAndEarnHeader(
                         .clickable(onClick = onOpenSettings)
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Icon(
                             imageVector = if (isApiConfigured) Icons.Rounded.CloudDone else Icons.Rounded.CloudOff,
                             contentDescription = "Google Sheets Connection Status",
                             tint = if (isApiConfigured) EmeraldSale else BrandAmberSoft,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(14.dp)
                         )
                         Text(
                             text = when {
                                 isApiConfigured && pendingSyncCount > 0 -> "Sync ($pendingSyncCount)"
-                                isApiConfigured -> "Sheets Live"
+                                isApiConfigured -> "Sheets"
                                 else -> "Set API"
                             },
                             style = MaterialTheme.typography.labelSmall,
@@ -244,13 +320,59 @@ fun EatAndEarnHeader(
                                 imageVector = Icons.Rounded.Refresh,
                                 contentDescription = "Refresh Google Sheets",
                                 tint = TextPrimary,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
                     }
                 }
+
+                Surface(
+                    shape = CircleShape,
+                    color = DarkSurfaceElevated,
+                    border = BorderStroke(1.dp, BrandAmber.copy(alpha = 0.5f)),
+                    modifier = Modifier
+                        .size(40.dp)
+                        .testTag("switch_to_customer_button")
+                        .clip(CircleShape)
+                        .clickable(onClick = onSwitchToCustomer)
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Icon(
+                            imageVector = Icons.Rounded.Storefront,
+                            contentDescription = "Switch to Customer View",
+                            tint = BrandAmberSoft,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun EneLogoBadge() {
+    Box(
+        modifier = Modifier
+            .size(42.dp)
+            .clip(RoundedCornerShape(13.dp))
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(BrandAmberBright, BrandAmber)
+                )
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = "ENE",
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontFamily = JetBrainsMono,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = 13.5.sp,
+                letterSpacing = 0.5.sp
+            ),
+            color = Color(0xFF1A1002)
+        )
     }
 }
 
@@ -260,15 +382,15 @@ fun SheetsSettingsDialog(
     isConfigured: Boolean,
     onDismiss: () -> Unit,
     onSaveUrl: (String) -> Unit,
-    onResetDefault: () -> Unit
+    onResetDefault: () -> Unit,
+    onUpdateAdminPin: (String) -> Unit
 ) {
     var urlInput by remember(currentUrl) {
         mutableStateOf(if (currentUrl == API_URL && !isConfigured) "" else currentUrl)
     }
+    var newPinInput by remember { mutableStateOf("") }
     val clipboard = LocalClipboardManager.current
-    var copiedPayload by remember { mutableStateOf(false) }
-
-    val sampleJson = """{ "type": "Sale", "orderType": "Dine-In", "customerOrCategory": "Table 4", "itemsOrDescription": "2x Zinger Burger", "paymentMethod": "Cash", "amount": 1100 }"""
+    var copiedScript by remember { mutableStateOf(false) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -308,7 +430,7 @@ fun SheetsSettingsDialog(
                     }
                     Column {
                         Text(
-                            text = "Google Sheets API Setup",
+                            text = "Admin & Google Sheets Setup",
                             style = MaterialTheme.typography.titleLarge,
                             color = TextPrimary
                         )
@@ -346,6 +468,7 @@ fun SheetsSettingsDialog(
                         .testTag("sheets_url_input")
                 )
 
+                // Copyable Apps Script Code.gs for both "Users" and "Transactions" sheets
                 Surface(
                     shape = RoundedCornerShape(14.dp),
                     color = DarkSlateBg,
@@ -353,63 +476,66 @@ fun SheetsSettingsDialog(
                 ) {
                     Column(
                         modifier = Modifier.padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "POST Payload Format (text/plain;charset=utf-8)",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = BrandAmberSoft
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Code,
+                                    contentDescription = null,
+                                    tint = BrandAmberSoft,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Apps Script (Orders + Users Tab)",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = BrandAmberSoft
+                                )
+                            }
                             Surface(
                                 shape = RoundedCornerShape(8.dp),
                                 color = DarkSurfaceElevated,
                                 modifier = Modifier
+                                    .testTag("copy_apps_script_button")
                                     .clip(RoundedCornerShape(8.dp))
                                     .clickable {
-                                        clipboard.setText(AnnotatedString(sampleJson))
-                                        copiedPayload = true
+                                        clipboard.setText(AnnotatedString(APPS_SCRIPT_TEMPLATE))
+                                        copiedScript = true
                                     }
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Icon(
-                                        imageVector = if (copiedPayload) Icons.Rounded.CheckCircle else Icons.Rounded.ContentCopy,
-                                        contentDescription = "Copy JSON format",
-                                        tint = if (copiedPayload) EmeraldSale else TextSecondary,
+                                        imageVector = if (copiedScript) Icons.Rounded.CheckCircle else Icons.Rounded.ContentCopy,
+                                        contentDescription = "Copy Apps Script Code",
+                                        tint = if (copiedScript) EmeraldSale else TextSecondary,
                                         modifier = Modifier.size(13.dp)
                                     )
                                     Text(
-                                        text = if (copiedPayload) "Copied" else "Copy",
+                                        text = if (copiedScript) "Copied!" else "Copy Code.gs",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = if (copiedPayload) EmeraldSale else TextSecondary
+                                        color = if (copiedScript) EmeraldSale else TextSecondary
                                     )
                                 }
                             }
                         }
                         Text(
-                            text = sampleJson,
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                fontFamily = JetBrainsMono,
-                                fontSize = 11.sp
-                            ),
+                            text = "Paste into Google Apps Script → Deploy as Web App (Execute as: Me, Access: Anyone). Customer sign-ups automatically save to the \"Users\" tab.",
+                            style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary
                         )
                     }
                 }
-
-                Text(
-                    text = "Tip: Deploy your Google Apps Script as Web App with 'Who has access: Anyone'. You can also paste the URL directly into API_URL in GoogleSheetsApi.kt.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary
-                )
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -422,7 +548,7 @@ fun SheetsSettingsDialog(
                             .weight(1f)
                             .height(48.dp)
                     ) {
-                        Text("Cancel", color = TextSecondary)
+                        Text("Close", color = TextSecondary)
                     }
                     Button(
                         onClick = { onSaveUrl(urlInput) },
@@ -445,13 +571,67 @@ fun SheetsSettingsDialog(
                     }
                 }
 
+                HorizontalDivider(color = DarkBorder.copy(alpha = 0.6f))
+
+                // Update Admin PIN Section
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = "CHANGE ADMIN PIN",
+                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp),
+                        color = TextSecondary
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = newPinInput,
+                            onValueChange = { newPinInput = it.filter { ch -> ch.isDigit() }.take(8) },
+                            placeholder = { Text("New PIN (4+ digits)", color = TextMuted) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Lock,
+                                    contentDescription = null,
+                                    tint = BrandAmberSoft,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = BrandAmberBright,
+                                unfocusedBorderColor = DarkBorder,
+                                focusedTextColor = TextPrimary,
+                                unfocusedTextColor = TextPrimary
+                            ),
+                            modifier = Modifier.weight(1f)
+                        )
+                        Button(
+                            onClick = {
+                                onUpdateAdminPin(newPinInput)
+                                newPinInput = ""
+                            },
+                            enabled = newPinInput.length >= 4,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = DarkSurfaceElevated,
+                                contentColor = BrandAmberSoft
+                            ),
+                            border = BorderStroke(1.dp, BrandAmber.copy(alpha = 0.6f)),
+                            modifier = Modifier.height(52.dp)
+                        ) {
+                            Text("Update", fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
                 if (isConfigured) {
                     TextButton(
                         onClick = onResetDefault,
                         modifier = Modifier.align(Alignment.CenterHorizontally)
                     ) {
                         Text(
-                            text = "Reset to code constant API_URL",
+                            text = "Reset to built-in API_URL",
                             style = MaterialTheme.typography.labelSmall,
                             color = TextSecondary
                         )

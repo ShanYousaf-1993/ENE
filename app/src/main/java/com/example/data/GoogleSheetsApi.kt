@@ -40,6 +40,73 @@ data class SheetPayload(
     }
 }
 
+data class UserRegistrationPayload(
+    val name: String,
+    val email: String,
+    val phone: String,
+    val city: String = "Faisalabad, Pakistan"
+) {
+    fun toJsonString(): String {
+        return JSONObject().apply {
+            put("action", "registerUser")
+            put("sheet", "Users")
+            put("sheetName", "Users")
+            put("type", "User")
+            put("name", name)
+            put("email", email)
+            put("phone", phone)
+            put("contactNumber", phone)
+            put("city", city)
+        }.toString()
+    }
+}
+
+const val APPS_SCRIPT_TEMPLATE = """function doPost(e) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var data = JSON.parse(e.postData.contents);
+
+  // Route Customer Registration into "Users" tab
+  if (data.sheet === "Users" || data.sheetName === "Users" || data.type === "User" || data.action === "registerUser") {
+    var userSheet = ss.getSheetByName("Users") || ss.insertSheet("Users");
+    if (userSheet.getLastRow() === 0) {
+      userSheet.appendRow(["Timestamp", "Name", "Email", "Contact Number", "City"]);
+    }
+    userSheet.appendRow([
+      new Date(),
+      data.name || "",
+      data.email || "",
+      data.contactNumber || data.phone || "",
+      data.city || "Faisalabad"
+    ]);
+    return ContentService.createTextOutput(JSON.stringify({ status: "success", sheet: "Users" }))
+      .setMimeType(ContentService.MimeType.JSON);
+  }
+
+  // Default: Save Sale / Expense into main sheet
+  var txSheet = ss.getSheets()[0];
+  if (txSheet.getLastRow() === 0) {
+    txSheet.appendRow(["Timestamp", "Type", "Order Type", "Customer / Category", "Items / Description", "Payment Method", "Amount"]);
+  }
+  txSheet.appendRow([
+    new Date(),
+    data.type || "Sale",
+    data.orderType || "N/A",
+    data.customerOrCategory || "",
+    data.itemsOrDescription || "",
+    data.paymentMethod || "",
+    Number(data.amount || 0)
+  ]);
+  return ContentService.createTextOutput(JSON.stringify({ status: "success" }))
+    .setMimeType(ContentService.MimeType.JSON);
+}
+
+function doGet() {
+  var sheet = SpreadsheetApp.getActiveSpreadsheet().getSheets()[0];
+  var rows = sheet.getDataRange().getValues();
+  return ContentService.createTextOutput(JSON.stringify(rows))
+    .setMimeType(ContentService.MimeType.JSON);
+}"""
+
 class GoogleSheetsApi {
 
     private val getClient: OkHttpClient = OkHttpClient.Builder()
@@ -116,6 +183,12 @@ class GoogleSheetsApi {
         }
 
     suspend fun postTransaction(targetUrl: String, payload: SheetPayload): Result<String> =
+        postRawJson(targetUrl, payload.toJsonString())
+
+    suspend fun registerCustomerInSheets(targetUrl: String, payload: UserRegistrationPayload): Result<String> =
+        postRawJson(targetUrl, payload.toJsonString())
+
+    private suspend fun postRawJson(targetUrl: String, jsonBody: String): Result<String> =
         withContext(Dispatchers.IO) {
             val cleanUrl = targetUrl.trim().replace("\n", "").replace("\r", "")
             if (!isValidConfiguredUrl(cleanUrl)) {
@@ -125,7 +198,6 @@ class GoogleSheetsApi {
             }
 
             try {
-                val jsonBody = payload.toJsonString()
                 val requestBody = jsonBody.toRequestBody(plainTextMediaType)
                 val postRequest = Request.Builder()
                     .url(cleanUrl)

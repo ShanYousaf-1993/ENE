@@ -1,6 +1,7 @@
 package com.example.viewmodel
 
 import android.app.Application
+import android.util.Patterns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.API_URL
@@ -8,11 +9,15 @@ import com.example.data.GoogleSheetsApi
 import com.example.data.PosRepository
 import com.example.data.SettingsStore
 import com.example.data.local.AppDatabase
+import com.example.model.AppRole
 import com.example.model.CartItem
+import com.example.model.CustomerProfile
 import com.example.model.DateFilterOption
 import com.example.model.ExpenseCategory
+import com.example.model.HotDeal
 import com.example.model.LedgerFilterTab
 import com.example.model.LedgerRecord
+import com.example.model.MenuCategory
 import com.example.model.MenuItem
 import com.example.model.OrderType
 import com.example.model.PaidFrom
@@ -39,6 +44,26 @@ data class ToastMessage(
     val text: String,
     val isError: Boolean = false
 )
+
+data class AuthUiState(
+    val fullName: String = "",
+    val email: String = "",
+    val phone: String = "",
+    val isSubmitting: Boolean = false,
+    val validationError: String? = null
+)
+
+data class CustomerOrderUiState(
+    val selectedCategory: MenuCategory = MenuCategory.ALL,
+    val cartItems: List<CartItem> = emptyList(),
+    val orderType: OrderType = OrderType.DELIVERY,
+    val deliveryAddress: String = "",
+    val paymentMethod: PaymentMethod = PaymentMethod.CASH,
+    val isSubmitting: Boolean = false
+) {
+    val totalItemCount: Int get() = cartItems.sumOf { it.quantity }
+    val grandTotalPkr: Long get() = cartItems.sumOf { it.lineTotal }
+}
 
 data class PosUiState(
     val orderType: OrderType = OrderType.DINE_IN,
@@ -113,6 +138,30 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         settingsStore = SettingsStore(application)
     )
 
+    val appRole: StateFlow<AppRole> = repository.appRoleFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = AppRole.AUTH
+    )
+
+    val customerProfile: StateFlow<CustomerProfile?> = repository.customerProfileFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = null
+    )
+
+    private val _authState = MutableStateFlow(AuthUiState())
+    val authState: StateFlow<AuthUiState> = _authState.asStateFlow()
+
+    private val _customerOrderState = MutableStateFlow(CustomerOrderUiState())
+    val customerOrderState: StateFlow<CustomerOrderUiState> = _customerOrderState.asStateFlow()
+
+    private val _showAdminPinDialog = MutableStateFlow(false)
+    val showAdminPinDialog: StateFlow<Boolean> = _showAdminPinDialog.asStateFlow()
+
+    private val _adminPinError = MutableStateFlow<String?>(null)
+    val adminPinError: StateFlow<String?> = _adminPinError.asStateFlow()
+
     private val _posState = MutableStateFlow(PosUiState())
     val posState: StateFlow<PosUiState> = _posState.asStateFlow()
 
@@ -134,6 +183,31 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = API_URL
+    )
+
+    val customerOrders: StateFlow<List<LedgerRecord>> = combine(
+        repository.transactionsFlow,
+        repository.customerProfileFlow
+    ) { allRecords, profile ->
+        if (profile == null) {
+            emptyList()
+        } else {
+            val nameLower = profile.name.trim().lowercase()
+            val phoneClean = profile.phone.filter { it.isDigit() }
+            allRecords.filter { rec ->
+                if (!rec.isSale) return@filter false
+                val matchesPhone = phoneClean.length >= 7 &&
+                    (rec.customerPhone.filter { it.isDigit() }.endsWith(phoneClean.takeLast(7)) ||
+                        rec.customerOrCategory.filter { it.isDigit() }.endsWith(phoneClean.takeLast(7)))
+                val matchesName = nameLower.isNotBlank() &&
+                    rec.customerOrCategory.lowercase().contains(nameLower)
+                matchesPhone || matchesName
+            }
+        }
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = emptyList()
     )
 
     val dashboardState: StateFlow<DashboardUiState> = combine(
@@ -175,7 +249,8 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
     init {
         viewModelScope.launch {
             val url = repository.activeApiUrlFlow.first()
-            if (repository.isUrlConfigured(url)) {
+            val role = repository.appRoleFlow.first()
+            if (role == AppRole.ADMIN && repository.isUrlConfigured(url)) {
                 refreshFromGoogleSheets(silentOnUnconfigured = true)
             }
         }
@@ -183,7 +258,273 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
 
     fun isApiConfigured(url: String): Boolean = repository.isUrlConfigured(url)
 
-    // --- POS Actions ---
+    // --- Authentication & Role Switching ---
+
+    fun updateAuthFullName(value: String) {
+        _authState.update { it.copy(fullName = value, validationError = null) }
+    }
+
+    fun updateAuthEmail(value: String) {
+        _authState.update { it.copy(email = value, validationError = null) }
+    }
+
+    fun updateAuthPhone(value: String) {
+        _authState.update { it.copy(phone = value, validationError = null) }
+    }
+
+    fun registerCustomer() {
+        val state = _authState.value
+        if (state.isSubmitting) return
+
+        val name = state.fullName.trim()
+        val email = state.email.trim()
+        val phone = state.phone.trim()
+        val phoneDigits = phone.filter { it.isDigit() }
+
+        if (name.length < 2) {
+            _authState.update { it.copy(validationError = "Please enter your full name") }
+            return
+        }
+        if (email.isBlank() && phoneDigits.isBlank()) {
+            _authState.update { it.copy(validationError = "Enter your email address or contact number") }
+            return
+        }
+        if (email.isNotBlank() && !Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
+            _authState.update { it.copy(validationError = "Please enter a valid email address") }
+            return
+        }
+        if (phone.isNotBlank() && phoneDigits.length < 10) {
+            _authState.update { it.copy(validationError = "Enter a valid contact number (e.g. 0300-1234567)") }
+            return
+        }
+
+        viewModelScope.launch {
+            _authState.update { it.copy(isSubmitting = true, validationError = null) }
+            val outcome = repository.registerCustomer(name = name, email = email, phone = phone)
+            _authState.update {
+                it.copy(
+                    isSubmitting = false,
+                    fullName = "",
+                    email = "",
+                    phone = ""
+                )
+            }
+            emitToast(outcome.message, isError = outcome.isError)
+        }
+    }
+
+    fun openAdminPinDialog() {
+        _adminPinError.value = null
+        _showAdminPinDialog.value = true
+    }
+
+    fun closeAdminPinDialog() {
+        _adminPinError.value = null
+        _showAdminPinDialog.value = false
+    }
+
+    fun submitAdminPin(pin: String) {
+        viewModelScope.launch {
+            val verified = repository.verifyAndEnterAdmin(pin)
+            if (verified) {
+                _showAdminPinDialog.value = false
+                _adminPinError.value = null
+                emitToast("Admin POS Mode unlocked")
+                refreshFromGoogleSheets(silentOnUnconfigured = true)
+            } else {
+                _adminPinError.value = "Incorrect Admin PIN. Try again."
+            }
+        }
+    }
+
+    fun updateAdminPin(newPin: String) {
+        val cleaned = newPin.filter { it.isDigit() }
+        if (cleaned.length < 4) {
+            emitToast("Admin PIN must be at least 4 digits", isError = true)
+            return
+        }
+        viewModelScope.launch {
+            repository.updateAdminPin(cleaned)
+            emitToast("Admin PIN updated successfully")
+        }
+    }
+
+    fun switchToCustomerMode() {
+        viewModelScope.launch {
+            repository.enterCustomerOrAuthMode()
+        }
+    }
+
+    fun logoutCustomer() {
+        viewModelScope.launch {
+            _customerOrderState.value = CustomerOrderUiState()
+            repository.logoutCustomer()
+            emitToast("Signed out")
+        }
+    }
+
+    // --- Customer Ordering Actions ---
+
+    fun selectCustomerCategory(category: MenuCategory) {
+        _customerOrderState.update { it.copy(selectedCategory = category) }
+    }
+
+    fun addDealToCustomerCart(deal: HotDeal) {
+        _customerOrderState.update { state ->
+            val existing = state.cartItems.find { it.id == deal.id }
+            val updated = if (existing != null) {
+                state.cartItems.map {
+                    if (it.id == deal.id) it.copy(quantity = it.quantity + 1) else it
+                }
+            } else {
+                state.cartItems + CartItem(
+                    id = deal.id,
+                    name = deal.title,
+                    unitPricePkr = deal.dealPricePkr,
+                    quantity = 1,
+                    isCustom = false
+                )
+            }
+            state.copy(cartItems = updated)
+        }
+        emitToast("Added ${deal.title} to your cart")
+    }
+
+    fun addMenuItemToCustomerCart(item: MenuItem) {
+        _customerOrderState.update { state ->
+            val existing = state.cartItems.find { it.id == item.id }
+            val updated = if (existing != null) {
+                state.cartItems.map {
+                    if (it.id == item.id) it.copy(quantity = it.quantity + 1) else it
+                }
+            } else {
+                state.cartItems + CartItem(
+                    id = item.id,
+                    name = item.name,
+                    unitPricePkr = item.pricePkr,
+                    quantity = 1,
+                    isCustom = false
+                )
+            }
+            state.copy(cartItems = updated)
+        }
+    }
+
+    fun incrementCustomerCartItem(itemId: String) {
+        _customerOrderState.update { state ->
+            state.copy(
+                cartItems = state.cartItems.map {
+                    if (it.id == itemId) it.copy(quantity = it.quantity + 1) else it
+                }
+            )
+        }
+    }
+
+    fun decrementCustomerCartItem(itemId: String) {
+        _customerOrderState.update { state ->
+            state.copy(
+                cartItems = state.cartItems.mapNotNull {
+                    if (it.id != itemId) it
+                    else if (it.quantity > 1) it.copy(quantity = it.quantity - 1)
+                    else null
+                }
+            )
+        }
+    }
+
+    fun selectCustomerOrderType(type: OrderType) {
+        _customerOrderState.update { it.copy(orderType = type) }
+    }
+
+    fun updateCustomerDeliveryAddress(address: String) {
+        _customerOrderState.update { it.copy(deliveryAddress = address) }
+    }
+
+    fun selectCustomerPaymentMethod(method: PaymentMethod) {
+        _customerOrderState.update { it.copy(paymentMethod = method) }
+    }
+
+    fun placeCustomerOrder() {
+        val state = _customerOrderState.value
+        if (state.isSubmitting) return
+        if (state.cartItems.isEmpty()) {
+            emitToast("Add items or deals to your cart first", isError = true)
+            return
+        }
+        if (state.orderType == OrderType.DELIVERY && state.deliveryAddress.trim().length < 4) {
+            emitToast("Please enter your delivery address in Faisalabad", isError = true)
+            return
+        }
+
+        viewModelScope.launch {
+            _customerOrderState.update { it.copy(isSubmitting = true) }
+
+            val profile = customerProfile.value
+            val now = System.currentTimeMillis()
+            val orderId = generateOrderId("ENE", now)
+            val customerName = profile?.name?.ifBlank { "Customer" } ?: "Customer"
+            val phone = profile?.phone.orEmpty()
+            val address = state.deliveryAddress.trim()
+
+            val customerLabel = buildString {
+                append(customerName)
+                if (phone.isNotBlank()) append(" ($phone)")
+                if (state.orderType == OrderType.DELIVERY && address.isNotBlank()) {
+                    append(" • $address")
+                }
+            }
+
+            val itemsSummary = state.cartItems.joinToString(", ") { "${it.quantity}x ${it.name}" }
+            val grandTotal = state.grandTotalPkr
+            val cartSnapshot = state.cartItems.toList()
+
+            val record = LedgerRecord(
+                id = orderId,
+                type = "Sale",
+                orderType = state.orderType.label,
+                customerOrCategory = customerLabel,
+                itemsOrDescription = itemsSummary,
+                paymentMethod = state.paymentMethod.label,
+                amount = grandTotal,
+                timestampMillis = now,
+                isSynced = false,
+                customerPhone = phone,
+                discountPkr = 0L
+            )
+
+            val outcome = repository.saveTransaction(record)
+
+            _customerOrderState.update {
+                it.copy(
+                    cartItems = emptyList(),
+                    isSubmitting = false
+                )
+            }
+
+            _activeReceipt.value = ReceiptData(
+                orderId = orderId,
+                orderType = state.orderType.label,
+                customerOrTable = customerLabel,
+                customerPhone = phone,
+                items = cartSnapshot,
+                itemsSummaryText = itemsSummary,
+                subtotalPkr = grandTotal,
+                discountPkr = 0L,
+                grandTotalPkr = grandTotal,
+                paymentMethod = state.paymentMethod.label,
+                timestampMillis = now,
+                isSyncedToSheets = outcome.syncedToSheets
+            )
+
+            emitToast(
+                if (outcome.syncedToSheets) "Order #$orderId confirmed! Eat & Earn is preparing it."
+                else "Order #$orderId saved! Tap Share on WhatsApp to confirm instantly.",
+                isError = false
+            )
+        }
+    }
+
+    // --- Admin POS Actions ---
 
     fun selectOrderType(type: OrderType) {
         _posState.update { it.copy(orderType = type) }

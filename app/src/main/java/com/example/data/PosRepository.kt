@@ -2,6 +2,8 @@ package com.example.data
 
 import com.example.data.local.TransactionDao
 import com.example.data.local.toEntity
+import com.example.model.AppRole
+import com.example.model.CustomerProfile
 import com.example.model.LedgerRecord
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -21,6 +23,13 @@ data class SyncOutcome(
     val message: String
 )
 
+data class AuthOutcome(
+    val profile: CustomerProfile,
+    val syncedToUsersSheet: Boolean,
+    val message: String,
+    val isError: Boolean
+)
+
 class PosRepository(
     private val dao: TransactionDao,
     private val sheetsApi: GoogleSheetsApi,
@@ -32,6 +41,9 @@ class PosRepository(
     }
 
     val activeApiUrlFlow: Flow<String> = settingsStore.activeApiUrlFlow
+    val customerProfileFlow: Flow<CustomerProfile?> = settingsStore.customerProfileFlow
+    val appRoleFlow: Flow<AppRole> = settingsStore.appRoleFlow
+    val adminPinFlow: Flow<String> = settingsStore.adminPinFlow
 
     fun isUrlConfigured(url: String): Boolean = sheetsApi.isValidConfiguredUrl(url)
 
@@ -41,6 +53,74 @@ class PosRepository(
 
     suspend fun resetApiUrl() {
         settingsStore.resetToDefaultConstant()
+    }
+
+    suspend fun registerCustomer(name: String, email: String, phone: String): AuthOutcome {
+        val activeUrl = activeApiUrlFlow.first()
+        val now = System.currentTimeMillis()
+        val payload = UserRegistrationPayload(
+            name = name.trim(),
+            email = email.trim(),
+            phone = phone.trim()
+        )
+
+        val synced = if (sheetsApi.isValidConfiguredUrl(activeUrl)) {
+            sheetsApi.registerCustomerInSheets(activeUrl, payload).isSuccess
+        } else {
+            false
+        }
+
+        val profile = CustomerProfile(
+            name = name.trim(),
+            email = email.trim(),
+            phone = phone.trim(),
+            registeredAtMillis = now,
+            isSyncedToUsersSheet = synced
+        )
+        settingsStore.saveCustomerProfileAndEnterCustomerMode(profile)
+
+        return if (synced) {
+            AuthOutcome(
+                profile = profile,
+                syncedToUsersSheet = true,
+                message = "Welcome, ${profile.name}! Registered to Eat & Earn Users.",
+                isError = false
+            )
+        } else {
+            AuthOutcome(
+                profile = profile,
+                syncedToUsersSheet = false,
+                message = "Welcome, ${profile.name}! Signed in (Users sheet sync pending).",
+                isError = false
+            )
+        }
+    }
+
+    suspend fun verifyAndEnterAdmin(enteredPin: String): Boolean {
+        val storedPin = adminPinFlow.first()
+        return if (enteredPin.trim() == storedPin) {
+            settingsStore.setAppRole(AppRole.ADMIN)
+            true
+        } else {
+            false
+        }
+    }
+
+    suspend fun updateAdminPin(newPin: String) {
+        settingsStore.updateAdminPin(newPin.trim())
+    }
+
+    suspend fun enterCustomerOrAuthMode() {
+        val existingCustomer = customerProfileFlow.first()
+        if (existingCustomer != null) {
+            settingsStore.setAppRole(AppRole.CUSTOMER)
+        } else {
+            settingsStore.setAppRole(AppRole.AUTH)
+        }
+    }
+
+    suspend fun logoutCustomer() {
+        settingsStore.clearCustomerSession()
     }
 
     suspend fun saveTransaction(record: LedgerRecord): SaveOutcome {
@@ -99,7 +179,6 @@ class PosRepository(
             )
         }
 
-        // First push any pending offline records to Google Sheets
         var pushedCount = 0
         val pending = dao.getUnsynced()
         for (item in pending) {
@@ -118,7 +197,6 @@ class PosRepository(
             }
         }
 
-        // Then fetch live records from Google Sheets via GET
         val fetchResult = sheetsApi.fetchTransactions(activeUrl)
         return if (fetchResult.isSuccess) {
             val remote = fetchResult.getOrDefault(emptyList())
