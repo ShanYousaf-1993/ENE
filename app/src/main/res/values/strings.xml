@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">Eat &amp; Earn</string>
+    <string name="brand_short_name">ENE</string>
+    <string name="brand_location">Faisalabad, Pakistan</string>
+    <string name="tab_pos">New Order</string>
+    <string name="tab_expenses">Expenses</string>
+    <string name="tab_dashboard">Dashboard</string>
+    <string name="sheets_settings_title">Google Sheets API</string>
+    <string name="save_and_print_receipt">Save &amp; Print/Share Receipt</string>
+    <string name="save_expense">Save Expense</string>
+    <string name="share_whatsapp">Share on WhatsApp</string>
+    <string name="print_receipt">Print Receipt</string>
+    <string name="share_receipt">Share Receipt</string>
+</resources>
