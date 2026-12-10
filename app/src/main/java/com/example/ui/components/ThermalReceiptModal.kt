@@ -3,11 +3,7 @@ package com.example.ui.components
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.print.PrintAttributes
-import android.print.PrintManager
-import android.webkit.WebResourceRequest
-import android.webkit.WebView
-import android.webkit.WebViewClient
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -26,9 +22,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddShoppingCart
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Print
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
@@ -36,25 +32,24 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.R
@@ -73,6 +68,8 @@ import com.example.ui.theme.ThermalMuted
 import com.example.ui.theme.ThermalPaper
 import com.example.ui.theme.WhatsAppGreen
 
+private const val RESTAURANT_WHATSAPP_E164 = "923040231684" // 0304-0231684
+
 @Composable
 fun ThermalReceiptModal(
     receipt: ReceiptData,
@@ -90,7 +87,7 @@ fun ThermalReceiptModal(
                 .padding(horizontal = 20.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            // Top close bar
+            // Top status & close bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -118,7 +115,7 @@ fun ThermalReceiptModal(
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
-                            text = if (receipt.isSyncedToSheets) "Synced to Google Sheets" else "Saved Locally (Pending Sync)",
+                            text = if (receipt.isSyncedToSheets) "Order Sent to Kitchen" else "Saved Locally • Share via WhatsApp",
                             style = MaterialTheme.typography.labelSmall,
                             color = if (receipt.isSyncedToSheets) EmeraldSale else Color(0xFFFBBF24)
                         )
@@ -128,7 +125,7 @@ fun ThermalReceiptModal(
                 IconButton(
                     onClick = onDismiss,
                     modifier = Modifier
-                        .size(44.dp)
+                        .size(48.dp)
                         .testTag("close_receipt_modal_button")
                 ) {
                     Surface(
@@ -351,7 +348,7 @@ fun ThermalReceiptModal(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Primary Action: Share on WhatsApp
+            // Action 1: Share on WhatsApp directly to restaurant number 0304-0231684
             Button(
                 onClick = { shareReceiptOnWhatsApp(context, receipt) },
                 colors = ButtonDefaults.buttonColors(
@@ -378,45 +375,31 @@ fun ThermalReceiptModal(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Secondary Row: Print Receipt + Done
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            // Action 2: New Order (closes popup and starts a fresh order)
+            Button(
+                onClick = onDismiss,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = DarkSurface,
+                    contentColor = TextPrimary
+                ),
+                border = BorderStroke(1.dp, DarkBorder),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+                    .testTag("done_receipt_button")
             ) {
-                OutlinedButton(
-                    onClick = { printThermalReceipt(context, receipt) },
-                    border = BorderStroke(1.dp, BrandAmber),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("print_receipt_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Print,
-                        contentDescription = null,
-                        tint = BrandAmber,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Print", color = BrandAmber, fontWeight = FontWeight.Bold)
-                }
-
-                Button(
-                    onClick = onDismiss,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = DarkSurface,
-                        contentColor = TextPrimary
-                    ),
-                    border = BorderStroke(1.dp, DarkBorder),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(48.dp)
-                        .testTag("done_receipt_button")
-                ) {
-                    Text("New Order", fontWeight = FontWeight.Bold)
-                }
+                Icon(
+                    imageVector = Icons.Rounded.AddShoppingCart,
+                    contentDescription = null,
+                    tint = BrandAmber,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = "New Order",
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
+                )
             }
         }
     }
@@ -507,8 +490,8 @@ private fun formatReceiptPlainText(receipt: ReceiptData): String {
     return buildString {
         appendLine("*ENE • EAT N EARN*")
         appendLine("_${BrandInfo.TAGLINE}_")
-        appendLine("${BrandInfo.ADDRESS}")
-        appendLine("Home Delivery / WhatsApp: ${BrandInfo.PHONE}")
+        appendLine(BrandInfo.ADDRESS)
+        appendLine("Order WhatsApp: ${BrandInfo.PHONE}")
         appendLine("------------------------------")
         appendLine("Order ID: #${receipt.orderId}")
         appendLine("Date: ${PkrFormatter.formatDateTime(receipt.timestampMillis)}")
@@ -539,98 +522,36 @@ private fun formatReceiptPlainText(receipt: ReceiptData): String {
 
 private fun shareReceiptOnWhatsApp(context: Context, receipt: ReceiptData) {
     val message = formatReceiptPlainText(receipt)
-    val whatsAppIntent = Intent(Intent.ACTION_SEND).apply {
+    val waUri = Uri.parse(
+        "https://wa.me/$RESTAURANT_WHATSAPP_E164?text=${Uri.encode(message)}"
+    )
+
+    val directAttempts = listOf(
+        Intent(Intent.ACTION_VIEW, waUri).apply { setPackage("com.whatsapp") },
+        Intent(Intent.ACTION_VIEW, waUri).apply { setPackage("com.whatsapp.w4b") },
+        Intent(Intent.ACTION_VIEW, waUri)
+    )
+
+    for (intent in directAttempts) {
+        try {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            return
+        } catch (_: ActivityNotFoundException) {
+            // Try next handler
+        } catch (_: Exception) {
+            // Try next handler
+        }
+    }
+
+    val fallbackIntent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
-        setPackage("com.whatsapp")
+        putExtra(Intent.EXTRA_SUBJECT, "ENE - Eat & Earn Order #${receipt.orderId}")
         putExtra(Intent.EXTRA_TEXT, message)
     }
     try {
-        context.startActivity(whatsAppIntent)
-    } catch (_: ActivityNotFoundException) {
-        val fallbackIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_SUBJECT, "Eat & Earn Receipt #${receipt.orderId}")
-            putExtra(Intent.EXTRA_TEXT, message)
-        }
-        context.startActivity(Intent.createChooser(fallbackIntent, "Share Receipt via"))
-    }
-}
-
-private fun printThermalReceipt(context: Context, receipt: ReceiptData) {
-    try {
-        val webView = WebView(context)
-        val itemsHtml = if (receipt.items.isNotEmpty()) {
-            receipt.items.joinToString("") { item ->
-                "<tr><td>${escapeHtml("${item.quantity}x ${item.name}")}</td><td style='text-align:right;'>${escapeHtml(PkrFormatter.formatRs(item.lineTotal))}</td></tr>"
-            }
-        } else {
-            "<tr><td colspan='2'>${escapeHtml(receipt.itemsSummaryText)}</td></tr>"
-        }
-
-        val discountHtml = if (receipt.discountPkr > 0L) {
-            "<tr><td>Discount</td><td style='text-align:right;'>- ${escapeHtml(PkrFormatter.formatPkr(receipt.discountPkr))}</td></tr>"
-        } else ""
-
-        val html = """
-            <html>
-            <head>
-              <style>
-                body { font-family: monospace; width: 280px; margin: 0 auto; padding: 12px; color: #111; }
-                h2, p { text-align: center; margin: 3px 0; }
-                hr { border: none; border-top: 1px dashed #444; margin: 8px 0; }
-                table { width: 100%; font-size: 12px; border-collapse: collapse; }
-                td { padding: 2px 0; }
-                .total { font-size: 15px; font-weight: bold; }
-              </style>
-            </head>
-            <body>
-              <h2>ENE • EAT N EARN</h2>
-              <p><strong>Where Cravings Come True</strong></p>
-              <p>Main Samundri Road, Hari Singh Pul, Faisalabad</p>
-              <p>Home Delivery / WhatsApp: 0304-0231684</p>
-              <hr/>
-              <table>
-                <tr><td>Order ID:</td><td style="text-align:right;">#${escapeHtml(receipt.orderId)}</td></tr>
-                <tr><td>Date:</td><td style="text-align:right;">${escapeHtml(PkrFormatter.formatDateTime(receipt.timestampMillis))}</td></tr>
-                <tr><td>Type:</td><td style="text-align:right;">${escapeHtml(receipt.orderType)}</td></tr>
-                <tr><td>Customer:</td><td style="text-align:right;">${escapeHtml(receipt.customerOrTable)}</td></tr>
-                <tr><td>Payment:</td><td style="text-align:right;">${escapeHtml(receipt.paymentMethod)}</td></tr>
-              </table>
-              <hr/>
-              <table>$itemsHtml</table>
-              <hr/>
-              <table>
-                <tr><td>Subtotal</td><td style="text-align:right;">${escapeHtml(PkrFormatter.formatPkr(receipt.subtotalPkr))}</td></tr>
-                $discountHtml
-                <tr class="total"><td>GRAND TOTAL</td><td style="text-align:right;">${escapeHtml(PkrFormatter.formatPkr(receipt.grandTotalPkr))}</td></tr>
-              </table>
-              <hr/>
-              <p>Quality is our Priority • A Slice of Happiness in Every Bite!</p>
-            </body>
-            </html>
-        """.trimIndent()
-
-        webView.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = false
-            override fun onPageFinished(view: WebView, url: String) {
-                val printManager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
-                if (printManager != null) {
-                    val jobName = "EatAndEarn_Receipt_${receipt.orderId}"
-                    val adapter = view.createPrintDocumentAdapter(jobName)
-                    printManager.print(jobName, adapter, PrintAttributes.Builder().build())
-                }
-            }
-        }
-        webView.loadDataWithBaseURL(null, html, "text/HTML", "UTF-8", null)
+        context.startActivity(Intent.createChooser(fallbackIntent, "Share Order Receipt"))
     } catch (_: Exception) {
-        shareReceiptOnWhatsApp(context, receipt)
+        // Ignore if no share target exists
     }
-}
-
-private fun escapeHtml(input: String): String {
-    return input
-        .replace("&", "&amp;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
-        .replace("\"", "&quot;")
 }

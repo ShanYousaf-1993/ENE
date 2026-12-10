@@ -3,16 +3,9 @@ package com.example.model
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.BakeryDining
-import androidx.compose.material.icons.rounded.Build
-import androidx.compose.material.icons.rounded.Category
 import androidx.compose.material.icons.rounded.DeliveryDining
 import androidx.compose.material.icons.rounded.DinnerDining
-import androidx.compose.material.icons.rounded.ElectricBolt
 import androidx.compose.material.icons.rounded.Fastfood
-import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.Inventory2
-import androidx.compose.material.icons.rounded.Kitchen
-import androidx.compose.material.icons.rounded.LocalDining
 import androidx.compose.material.icons.rounded.LocalDrink
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.LocalOffer
@@ -21,7 +14,6 @@ import androidx.compose.material.icons.rounded.LunchDining
 import androidx.compose.material.icons.rounded.OutdoorGrill
 import androidx.compose.material.icons.rounded.Payments
 import androidx.compose.material.icons.rounded.PhoneAndroid
-import androidx.compose.material.icons.rounded.PointOfSale
 import androidx.compose.material.icons.rounded.RamenDining
 import androidx.compose.material.icons.rounded.Restaurant
 import androidx.compose.material.icons.rounded.TakeoutDining
@@ -47,8 +39,7 @@ object BrandInfo {
 
 enum class AppRole {
     AUTH,
-    CUSTOMER,
-    ADMIN
+    CUSTOMER
 }
 
 data class CustomerProfile(
@@ -109,33 +100,6 @@ enum class PaymentMethod(val label: String, val shortLabel: String, val icon: Im
     CASH("Cash", "Cash", Icons.Rounded.Payments),
     JAZZCASH_EASYPAISA("JazzCash / EasyPaisa", "Wallet", Icons.Rounded.PhoneAndroid),
     BANK_TRANSFER("Bank Transfer", "Bank", Icons.Rounded.AccountBalance)
-}
-
-enum class ExpenseCategory(val label: String, val shortLabel: String, val icon: ImageVector, val accentColor: Color) {
-    KITCHEN_GROCERIES("Kitchen / Groceries", "Kitchen", Icons.Rounded.Kitchen, Color(0xFFF59E0B)),
-    STAFF_SALARY("Staff / Salary", "Staff", Icons.Rounded.Groups, Color(0xFF38BDF8)),
-    UTILITY_BILLS("Utility Bills", "Utilities", Icons.Rounded.ElectricBolt, Color(0xFFFBBF24)),
-    PACKAGING("Packaging", "Packaging", Icons.Rounded.Inventory2, Color(0xFFA78BFA)),
-    MAINTENANCE("Maintenance", "Repair", Icons.Rounded.Build, Color(0xFFFB7185)),
-    OTHER("Other", "Other", Icons.Rounded.Category, Color(0xFF94A3B8))
-}
-
-enum class PaidFrom(val label: String, val icon: ImageVector) {
-    CASH_DRAWER("Cash Drawer", Icons.Rounded.PointOfSale),
-    BANK_WALLET("Bank/Wallet", Icons.Rounded.AccountBalance)
-}
-
-enum class LedgerFilterTab(val label: String) {
-    ALL("All Transactions"),
-    ORDERS("Orders"),
-    EXPENSES("Expenses")
-}
-
-enum class DateFilterOption(val label: String) {
-    TODAY("Today"),
-    YESTERDAY("Yesterday"),
-    LAST_7_DAYS("7 Days"),
-    ALL("All Dates")
 }
 
 data class PriceVariant(

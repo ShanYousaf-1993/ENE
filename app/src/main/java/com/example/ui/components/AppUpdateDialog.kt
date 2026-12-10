@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -36,6 +38,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.example.data.AppUpdateInfo
 import com.example.ui.theme.BrandAmber
 import com.example.ui.theme.BrandAmberBright
@@ -45,6 +48,7 @@ import com.example.ui.theme.DarkBorder
 import com.example.ui.theme.DarkSlateBg
 import com.example.ui.theme.DarkSurface
 import com.example.ui.theme.JetBrainsMono
+import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 
@@ -55,12 +59,32 @@ fun AppUpdateDialog(
     onDismissLater: () -> Unit
 ) {
     val context = LocalContext.current
+    val formattedNewVersion = if (updateInfo.versionName.startsWith("v", ignoreCase = true)) {
+        updateInfo.versionName
+    } else {
+        "v${updateInfo.versionName}"
+    }
+    val formattedCurrentVersion = if (updateInfo.currentVersionName.startsWith("v", ignoreCase = true)) {
+        updateInfo.currentVersionName
+    } else {
+        "v${updateInfo.currentVersionName}"
+    }
 
-    Dialog(onDismissRequest = onDismissLater) {
+    Dialog(
+        onDismissRequest = {
+            if (!updateInfo.forceUpdate) {
+                onDismissLater()
+            }
+        },
+        properties = DialogProperties(
+            dismissOnBackPress = !updateInfo.forceUpdate,
+            dismissOnClickOutside = !updateInfo.forceUpdate
+        )
+    ) {
         Surface(
             shape = RoundedCornerShape(24.dp),
             color = DarkSurface,
-            border = BorderStroke(1.dp, BrandAmber.copy(alpha = 0.6f)),
+            border = BorderStroke(1.dp, BrandAmber.copy(alpha = 0.65f)),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("app_update_dialog")
@@ -92,30 +116,55 @@ fun AppUpdateDialog(
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = "New Update Available!",
+                        text = "Update Available",
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
                         color = TextPrimary,
                         textAlign = TextAlign.Center
                     )
-                    Text(
-                        text = "A newer version of Eat & Earn (ENE) is ready with the latest menu and features.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = TextSecondary,
-                        textAlign = TextAlign.Center
-                    )
+
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = DarkSlateBg,
+                        border = BorderStroke(1.dp, DarkBorder)
+                    ) {
+                        Text(
+                            text = "$formattedCurrentVersion  →  $formattedNewVersion",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = JetBrainsMono,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = BrandAmberSoft,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
+                        )
+                    }
                 }
 
                 Surface(
-                    shape = RoundedCornerShape(999.dp),
+                    shape = RoundedCornerShape(14.dp),
                     color = DarkSlateBg,
-                    border = BorderStroke(1.dp, DarkBorder)
+                    border = BorderStroke(1.dp, DarkBorder.copy(alpha = 0.7f)),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(
-                        text = "Installed: ${updateInfo.currentBuildId}  •  New: ${updateInfo.remoteTagOrVersion}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono),
-                        color = BrandAmberSoft,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                    )
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = "What's New",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = BrandAmberSoft
+                        )
+                        Text(
+                            text = updateInfo.releaseNotes.ifBlank {
+                                "A newer version of ENE - Eat & Earn is ready with the latest menu, deals, and improvements."
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = TextSecondary
+                        )
+                    }
                 }
 
                 Column(
@@ -126,7 +175,10 @@ fun AppUpdateDialog(
                         onClick = {
                             onUpdateNow()
                             try {
-                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(updateInfo.downloadUrl)).apply {
+                                val intent = Intent(
+                                    Intent.ACTION_VIEW,
+                                    Uri.parse(updateInfo.apkDownloadUrl)
+                                ).apply {
                                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                 }
                                 context.startActivity(intent)
@@ -156,25 +208,35 @@ fun AppUpdateDialog(
                         )
                     }
 
-                    OutlinedButton(
-                        onClick = onDismissLater,
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, DarkBorder),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("update_later_button")
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
+                    if (!updateInfo.forceUpdate) {
+                        OutlinedButton(
+                            onClick = onDismissLater,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.dp, DarkBorder),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("update_later_button")
                         ) {
-                            Text(
-                                text = "Later",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = TextSecondary
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                Text(
+                                    text = "Later",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = TextSecondary
+                                )
+                            }
                         }
+                    } else {
+                        Text(
+                            text = "This update is required to continue using ENE - Eat & Earn.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = TextMuted,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
             }

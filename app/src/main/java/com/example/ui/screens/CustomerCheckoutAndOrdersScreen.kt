@@ -23,7 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.DeliveryDining
@@ -540,7 +539,6 @@ fun CustomerOrdersProfileScreen(
     orders: List<LedgerRecord>,
     onOrderClick: (LedgerRecord) -> Unit,
     onLogout: () -> Unit,
-    onOpenAdminLogin: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     LazyColumn(
@@ -817,33 +815,6 @@ fun CustomerOrdersProfileScreen(
                         }
                     }
                 }
-            }
-        }
-
-        // Discreet Staff / Admin Portal Access
-        item(key = "staff_admin_portal_card") {
-            Spacer(modifier = Modifier.height(6.dp))
-            OutlinedButton(
-                onClick = onOpenAdminLogin,
-                border = BorderStroke(1.dp, DarkBorder),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(50.dp)
-                    .testTag("profile_admin_login_button")
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.AdminPanelSettings,
-                    contentDescription = null,
-                    tint = TextSecondary,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "Switch to Admin / POS Mode",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = TextSecondary
-                )
             }
         }
     }

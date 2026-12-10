@@ -1,6 +1,6 @@
 {
-  "name": "Eat & Earn",
-  "description": "Mobile-first POS, daily expense tracker, and Google Sheets live ledger for Eat & Earn (ENE) in Faisalabad, Pakistan.",
+  "name": "ENE - Eat & Earn",
+  "description": "Customer ordering app for ENE - Eat & Earn in Faisalabad, Pakistan with live menu, special deals, cart checkout, WhatsApp order receipts, and order tracking.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

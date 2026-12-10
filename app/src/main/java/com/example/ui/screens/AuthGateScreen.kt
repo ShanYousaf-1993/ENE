@@ -22,11 +22,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.LocationOn
-import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.RestaurantMenu
@@ -35,19 +33,13 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -55,11 +47,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import com.example.R
 import com.example.model.BrandInfo
 import com.example.ui.theme.BrandAmber
@@ -72,7 +62,6 @@ import com.example.ui.theme.DarkBorder
 import com.example.ui.theme.DarkSlateBg
 import com.example.ui.theme.DarkSlateDeep
 import com.example.ui.theme.DarkSurface
-import com.example.ui.theme.DarkSurfaceElevated
 import com.example.ui.theme.JetBrainsMono
 import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
@@ -86,9 +75,11 @@ fun AuthGateScreen(
     onEmailChange: (String) -> Unit,
     onPhoneChange: (String) -> Unit,
     onSubmitCustomer: () -> Unit,
-    onOpenAdminLogin: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val canContinue = state.fullName.trim().isNotEmpty() &&
+        state.phone.trim().isNotEmpty()
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -103,7 +94,7 @@ fun AuthGateScreen(
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            // Official ENE Eat N Earn Hero Brand Header (Direct from User's Official Artwork)
+            // Official ENE Eat N Earn Hero Brand Header
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -130,7 +121,7 @@ fun AuthGateScreen(
                                 )
                             )
                         )
-                        .padding(horizontal = 20.dp, vertical = 14.dp),
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -215,7 +206,7 @@ fun AuthGateScreen(
                 }
             }
 
-            // Customer Registration Card
+            // Strictly Customer-Only Registration / Sign In Card
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = DarkSurface,
@@ -232,12 +223,12 @@ fun AuthGateScreen(
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "Customer Sign In / Register",
+                            text = "Customer Registration / Sign In",
                             style = MaterialTheme.typography.titleLarge,
                             color = TextPrimary
                         )
                         Text(
-                            text = "Quick one-time setup — your details save securely for faster delivery.",
+                            text = "Enter your details to explore our fresh menu, special deals & track your orders.",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary
                         )
@@ -266,8 +257,8 @@ fun AuthGateScreen(
                     OutlinedTextField(
                         value = state.phone,
                         onValueChange = onPhoneChange,
-                        label = { Text("Contact Number (WhatsApp / Mobile)") },
-                        placeholder = { Text("03XX-XXXXXXX", color = TextMuted) },
+                        label = { Text("Mobile / WhatsApp Number *") },
+                        placeholder = { Text("e.g., 0304-0231684", color = TextMuted) },
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Rounded.Phone,
@@ -287,7 +278,7 @@ fun AuthGateScreen(
                     OutlinedTextField(
                         value = state.email,
                         onValueChange = onEmailChange,
-                        label = { Text("Email Address") },
+                        label = { Text("Email (Optional)") },
                         placeholder = { Text("name@example.com", color = TextMuted) },
                         leadingIcon = {
                             Icon(
@@ -306,7 +297,7 @@ fun AuthGateScreen(
                     )
 
                     Text(
-                        text = "Enter Email, Contact Number, or both to register.",
+                        text = "Full Name and Mobile / WhatsApp Number are required. Email is optional.",
                         style = MaterialTheme.typography.labelSmall,
                         color = TextMuted
                     )
@@ -330,11 +321,13 @@ fun AuthGateScreen(
 
                     Button(
                         onClick = onSubmitCustomer,
-                        enabled = !state.isSubmitting,
+                        enabled = !state.isSubmitting && canContinue,
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = BrandAmber,
-                            contentColor = Color(0xFF1F1202)
+                            contentColor = Color(0xFF1F1202),
+                            disabledContainerColor = BrandAmber.copy(alpha = 0.35f),
+                            disabledContentColor = TextSecondary
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -349,7 +342,7 @@ fun AuthGateScreen(
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                text = "Registering...",
+                                text = "Signing in...",
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold)
                             )
                         } else {
@@ -371,145 +364,7 @@ fun AuthGateScreen(
                 }
             }
 
-            // Staff / Admin Portal Entry
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 18.dp, vertical = 4.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onOpenAdminLogin,
-                    border = BorderStroke(1.dp, DarkBorder),
-                    shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                        .testTag("open_admin_login_button")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.AdminPanelSettings,
-                        contentDescription = null,
-                        tint = BrandAmberSoft,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Restaurant Admin / POS Login",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = TextPrimary
-                    )
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-            }
-        }
-    }
-}
-
-@Composable
-fun AdminPinDialog(
-    errorMessage: String?,
-    onDismiss: () -> Unit,
-    onSubmitPin: (String) -> Unit
-) {
-    var pinInput by remember { mutableStateOf("") }
-
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(24.dp),
-            color = DarkSurface,
-            border = BorderStroke(1.dp, DarkBorder)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(BrandAmberContainer),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Lock,
-                        contentDescription = null,
-                        tint = BrandAmberBright,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "Admin POS Access",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = TextPrimary
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "Enter your Admin PIN to open POS, Expenses & Ledger.\n(Default PIN: 1234)",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary,
-                        textAlign = TextAlign.Center
-                    )
-                }
-
-                OutlinedTextField(
-                    value = pinInput,
-                    onValueChange = { pinInput = it.filter { ch -> ch.isDigit() }.take(8) },
-                    label = { Text("Admin PIN") },
-                    placeholder = { Text("••••", color = TextMuted) },
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
-                    singleLine = true,
-                    shape = RoundedCornerShape(14.dp),
-                    colors = authFieldColors(),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("admin_pin_input")
-                )
-
-                if (errorMessage != null) {
-                    Text(
-                        text = errorMessage,
-                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = CoralExpense
-                    )
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = onDismiss,
-                        border = BorderStroke(1.dp, DarkBorder),
-                        modifier = Modifier
-                            .weight(1f)
-                            .height(48.dp)
-                    ) {
-                        Text("Cancel", color = TextSecondary)
-                    }
-                    Button(
-                        onClick = { onSubmitPin(pinInput) },
-                        enabled = pinInput.length >= 4,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = BrandAmber,
-                            contentColor = Color(0xFF1F1202)
-                        ),
-                        modifier = Modifier
-                            .weight(1.2f)
-                            .height(48.dp)
-                            .testTag("confirm_admin_pin_button")
-                    ) {
-                        Text("Unlock Admin", fontWeight = FontWeight.Bold)
-                    }
-                }
-            }
+            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 }
