@@ -3,6 +3,7 @@ package com.example.ui.screens
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,7 +23,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Person
@@ -40,6 +43,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
@@ -52,38 +56,29 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.BrandInfo
-import com.example.ui.theme.BrandAmber
-import com.example.ui.theme.BrandAmberBright
-import com.example.ui.theme.BrandAmberContainer
-import com.example.ui.theme.BrandAmberSoft
-import com.example.ui.theme.CoralExpense
-import com.example.ui.theme.CoralExpenseContainer
-import com.example.ui.theme.DarkBorder
-import com.example.ui.theme.DarkSlateBg
-import com.example.ui.theme.DarkSlateDeep
-import com.example.ui.theme.DarkSurface
+import com.example.ui.theme.EneTheme
 import com.example.ui.theme.JetBrainsMono
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
 import com.example.viewmodel.AuthUiState
 
 @Composable
 fun AuthGateScreen(
     state: AuthUiState,
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit,
     onNameChange: (String) -> Unit,
     onEmailChange: (String) -> Unit,
     onPhoneChange: (String) -> Unit,
     onSubmitCustomer: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = EneTheme.colors
     val canContinue = state.fullName.trim().isNotEmpty() &&
         state.phone.trim().isNotEmpty()
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(DarkSlateDeep),
+            .background(colors.bgDeep),
         contentAlignment = Alignment.TopCenter
     ) {
         Column(
@@ -101,14 +96,38 @@ fun AuthGateScreen(
                     .background(Color(0xFF08090C))
                     .statusBarsPadding()
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_ene_official_banner),
-                    contentDescription = "ENE Eat N Earn - Where Cravings Come True",
-                    contentScale = ContentScale.FillWidth,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp)
-                )
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Image(
+                        painter = painterResource(id = R.drawable.img_ene_official_banner),
+                        contentDescription = "ENE Eat N Earn - Where Cravings Come True",
+                        contentScale = ContentScale.FillWidth,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp)
+                    )
+
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = colors.surface.copy(alpha = 0.92f),
+                        border = BorderStroke(1.dp, colors.border),
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 12.dp, end = 14.dp)
+                            .size(48.dp)
+                            .testTag("auth_theme_toggle_button")
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable(onClick = onToggleTheme)
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                            Icon(
+                                imageVector = if (isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                                contentDescription = if (isDarkTheme) "Switch to Light Mode" else "Switch to Dark Mode",
+                                tint = colors.amberBright,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+                }
 
                 Column(
                     modifier = Modifier
@@ -117,7 +136,7 @@ fun AuthGateScreen(
                             Brush.verticalGradient(
                                 colors = listOf(
                                     Color(0xFF08090C),
-                                    DarkSlateDeep
+                                    colors.bgDeep
                                 )
                             )
                         )
@@ -131,8 +150,8 @@ fun AuthGateScreen(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = BrandAmberContainer,
-                            border = BorderStroke(1.dp, BrandAmber.copy(alpha = 0.75f))
+                            color = colors.amberContainer,
+                            border = BorderStroke(1.dp, colors.amber.copy(alpha = 0.75f))
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -142,21 +161,21 @@ fun AuthGateScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.LocalFireDepartment,
                                     contentDescription = null,
-                                    tint = BrandAmberBright,
+                                    tint = colors.amberBright,
                                     modifier = Modifier.size(14.dp)
                                 )
                                 Text(
                                     text = BrandInfo.QUALITY_SLOGAN,
                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = BrandAmberSoft
+                                    color = colors.amberSoft
                                 )
                             }
                         }
 
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = DarkSurface,
-                            border = BorderStroke(1.dp, DarkBorder)
+                            color = colors.surface,
+                            border = BorderStroke(1.dp, colors.border)
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -166,13 +185,13 @@ fun AuthGateScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Phone,
                                     contentDescription = null,
-                                    tint = BrandAmberSoft,
+                                    tint = colors.amberSoft,
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Text(
                                     text = BrandInfo.PHONE,
                                     style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono),
-                                    color = TextPrimary
+                                    color = colors.textPrimary
                                 )
                             }
                         }
@@ -181,7 +200,7 @@ fun AuthGateScreen(
                     Text(
                         text = BrandInfo.FOOTER_SLOGAN,
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                        color = TextPrimary,
+                        color = colors.textPrimary,
                         textAlign = TextAlign.Center
                     )
 
@@ -192,14 +211,14 @@ fun AuthGateScreen(
                         Icon(
                             imageVector = Icons.Rounded.LocationOn,
                             contentDescription = null,
-                            tint = BrandAmberSoft,
+                            tint = colors.amberSoft,
                             modifier = Modifier.size(14.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = BrandInfo.ADDRESS,
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary,
+                            color = colors.textSecondary,
                             textAlign = TextAlign.Center
                         )
                     }
@@ -209,8 +228,9 @@ fun AuthGateScreen(
             // Strictly Customer-Only Registration / Sign In Card
             Surface(
                 shape = RoundedCornerShape(24.dp),
-                color = DarkSurface,
-                border = BorderStroke(1.dp, DarkBorder),
+                color = colors.surface,
+                border = BorderStroke(1.dp, colors.border),
+                shadowElevation = if (colors.isDark) 0.dp else 3.dp,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 18.dp)
@@ -225,12 +245,12 @@ fun AuthGateScreen(
                         Text(
                             text = "Customer Registration / Sign In",
                             style = MaterialTheme.typography.titleLarge,
-                            color = TextPrimary
+                            color = colors.textPrimary
                         )
                         Text(
                             text = "Enter your details to explore our fresh menu, special deals & track your orders.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
+                            color = colors.textSecondary
                         )
                     }
 
@@ -238,12 +258,12 @@ fun AuthGateScreen(
                         value = state.fullName,
                         onValueChange = onNameChange,
                         label = { Text("Full Name *") },
-                        placeholder = { Text("e.g., Bilal Ahmed", color = TextMuted) },
+                        placeholder = { Text("e.g., Bilal Ahmed", color = colors.textMuted) },
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Rounded.Person,
                                 contentDescription = null,
-                                tint = BrandAmberSoft
+                                tint = colors.amberSoft
                             )
                         },
                         singleLine = true,
@@ -258,12 +278,12 @@ fun AuthGateScreen(
                         value = state.phone,
                         onValueChange = onPhoneChange,
                         label = { Text("Mobile / WhatsApp Number *") },
-                        placeholder = { Text("e.g., 0304-0231684", color = TextMuted) },
+                        placeholder = { Text("e.g., 0304-0231684", color = colors.textMuted) },
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Rounded.Phone,
                                 contentDescription = null,
-                                tint = BrandAmberSoft
+                                tint = colors.amberSoft
                             )
                         },
                         singleLine = true,
@@ -279,12 +299,12 @@ fun AuthGateScreen(
                         value = state.email,
                         onValueChange = onEmailChange,
                         label = { Text("Email (Optional)") },
-                        placeholder = { Text("name@example.com", color = TextMuted) },
+                        placeholder = { Text("name@example.com", color = colors.textMuted) },
                         leadingIcon = {
                             Icon(
                                 imageVector = Icons.Rounded.Email,
                                 contentDescription = null,
-                                tint = BrandAmberSoft
+                                tint = colors.amberSoft
                             )
                         },
                         singleLine = true,
@@ -299,19 +319,19 @@ fun AuthGateScreen(
                     Text(
                         text = "Full Name and Mobile / WhatsApp Number are required. Email is optional.",
                         style = MaterialTheme.typography.labelSmall,
-                        color = TextMuted
+                        color = colors.textMuted
                     )
 
                     if (state.validationError != null) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = CoralExpenseContainer,
-                            border = BorderStroke(1.dp, CoralExpense.copy(alpha = 0.5f))
+                            color = colors.coralContainer,
+                            border = BorderStroke(1.dp, colors.coral.copy(alpha = 0.5f))
                         ) {
                             Text(
                                 text = state.validationError,
                                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = Color(0xFFFCA5A5),
+                                color = colors.coralText,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 12.dp, vertical = 10.dp)
@@ -324,10 +344,10 @@ fun AuthGateScreen(
                         enabled = !state.isSubmitting && canContinue,
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = BrandAmber,
-                            contentColor = Color(0xFF1F1202),
-                            disabledContainerColor = BrandAmber.copy(alpha = 0.35f),
-                            disabledContentColor = TextSecondary
+                            containerColor = colors.amber,
+                            contentColor = colors.onAmber,
+                            disabledContainerColor = colors.amber.copy(alpha = 0.35f),
+                            disabledContentColor = colors.textSecondary
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -338,7 +358,7 @@ fun AuthGateScreen(
                             CircularProgressIndicator(
                                 modifier = Modifier.size(22.dp),
                                 strokeWidth = 2.5.dp,
-                                color = Color(0xFF1F1202)
+                                color = colors.onAmber
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
@@ -371,13 +391,13 @@ fun AuthGateScreen(
 
 @Composable
 private fun authFieldColors() = OutlinedTextFieldDefaults.colors(
-    focusedBorderColor = BrandAmberBright,
-    unfocusedBorderColor = DarkBorder,
-    focusedLabelColor = BrandAmberSoft,
-    unfocusedLabelColor = TextSecondary,
-    focusedContainerColor = DarkSlateBg,
-    unfocusedContainerColor = DarkSlateBg,
-    cursorColor = BrandAmberBright,
-    focusedTextColor = TextPrimary,
-    unfocusedTextColor = TextPrimary
+    focusedBorderColor = EneTheme.colors.amberBright,
+    unfocusedBorderColor = EneTheme.colors.border,
+    focusedLabelColor = EneTheme.colors.amberSoft,
+    unfocusedLabelColor = EneTheme.colors.textSecondary,
+    focusedContainerColor = EneTheme.colors.bg,
+    unfocusedContainerColor = EneTheme.colors.bg,
+    cursorColor = EneTheme.colors.amberBright,
+    focusedTextColor = EneTheme.colors.textPrimary,
+    unfocusedTextColor = EneTheme.colors.textPrimary
 )

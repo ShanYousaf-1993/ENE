@@ -75,19 +75,10 @@ import com.example.model.MenuCategory
 import com.example.model.MenuItem
 import com.example.model.PkrFormatter
 import com.example.model.PriceVariant
-import com.example.ui.theme.BrandAmber
-import com.example.ui.theme.BrandAmberBright
-import com.example.ui.theme.BrandAmberContainer
+import com.example.ui.components.ItemDetailDialog
 import com.example.ui.theme.BrandAmberSoft
-import com.example.ui.theme.DarkBorder
-import com.example.ui.theme.DarkSlateBg
-import com.example.ui.theme.DarkSlateDeep
-import com.example.ui.theme.DarkSurface
-import com.example.ui.theme.DarkSurfaceElevated
+import com.example.ui.theme.EneTheme
 import com.example.ui.theme.JetBrainsMono
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
 import com.example.viewmodel.CustomerOrderUiState
 
 @Composable
@@ -97,12 +88,14 @@ fun CustomerMenuScreen(
     orderState: CustomerOrderUiState,
     onSelectCategory: (MenuCategory) -> Unit,
     onSearchQueryChange: (String) -> Unit,
-    onAddMenuItem: (MenuItem, PriceVariant?) -> Unit,
+    onAddMenuItem: (MenuItem, PriceVariant?, Int) -> Unit,
     onIncrementItem: (String) -> Unit,
     onDecrementItem: (String) -> Unit,
     onGoToCart: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = EneTheme.colors
+
     val qtyMap = remember(orderState.cartItems) {
         orderState.cartItems.associate { it.id to it.quantity }
     }
@@ -128,6 +121,7 @@ fun CustomerMenuScreen(
     }
 
     var showFlyersDialog by remember { mutableStateOf(false) }
+    var selectedDetailItem by remember { mutableStateOf<MenuItem?>(null) }
 
     val bottomPadding = if (orderState.cartItems.isNotEmpty()) 104.dp else 28.dp
 
@@ -137,12 +131,13 @@ fun CustomerMenuScreen(
             contentPadding = PaddingValues(top = 12.dp, bottom = bottomPadding),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 1. Official ENE Brand Hero Card (Logo + "Quality is our Priority" + "A Slice of Happiness in Every Bite!")
+            // 1. Fresh Fast-Food Restaurant Hero Banner Card
             item(key = "customer_hero_banner") {
                 Surface(
                     shape = RoundedCornerShape(22.dp),
-                    color = Color(0xFF0A0B0E),
-                    border = BorderStroke(1.dp, BrandAmber.copy(alpha = 0.55f)),
+                    color = colors.surface,
+                    border = BorderStroke(1.dp, colors.amber.copy(alpha = 0.55f)),
+                    shadowElevation = if (colors.isDark) 0.dp else 4.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp)
@@ -151,11 +146,11 @@ fun CustomerMenuScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(195.dp)
+                                .height(202.dp)
                         ) {
                             Image(
-                                painter = painterResource(id = R.drawable.img_ene_official_quality),
-                                contentDescription = "ENE Eat N Earn — Quality is our Priority",
+                                painter = painterResource(id = R.drawable.img_ene_fastfood_hero_1796913385210),
+                                contentDescription = "ENE Eat N Earn Fast Food Feast — Burgers, Pizza, Shawarma & Fries",
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
                             )
@@ -165,10 +160,23 @@ fun CustomerMenuScreen(
                                     .background(
                                         Brush.horizontalGradient(
                                             colors = listOf(
-                                                Color(0xFF090A0E).copy(alpha = 0.94f),
-                                                Color(0xFF090A0E).copy(alpha = 0.52f),
+                                                Color(0xFF0A0908).copy(alpha = 0.90f),
+                                                Color(0xFF0A0908).copy(alpha = 0.48f),
                                                 Color.Transparent
                                             )
+                                        )
+                                    )
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .background(
+                                        Brush.verticalGradient(
+                                            colors = listOf(
+                                                Color.Transparent,
+                                                Color(0xFF0A0908).copy(alpha = 0.65f)
+                                            ),
+                                            startY = 180f
                                         )
                                     )
                             )
@@ -188,13 +196,13 @@ fun CustomerMenuScreen(
                                         contentDescription = "ENE Eat N Earn Official Logo",
                                         contentScale = ContentScale.Fit,
                                         modifier = Modifier
-                                            .height(62.dp)
+                                            .height(60.dp)
                                             .clip(RoundedCornerShape(10.dp))
                                     )
 
                                     Surface(
                                         shape = RoundedCornerShape(999.dp),
-                                        color = BrandAmber,
+                                        color = colors.amber,
                                         modifier = Modifier
                                             .testTag("customer_view_flyers_button")
                                             .clip(RoundedCornerShape(999.dp))
@@ -208,13 +216,13 @@ fun CustomerMenuScreen(
                                             Icon(
                                                 imageVector = Icons.Rounded.MenuBook,
                                                 contentDescription = null,
-                                                tint = Color(0xFF1F1202),
+                                                tint = colors.onAmber,
                                                 modifier = Modifier.size(14.dp)
                                             )
                                             Text(
                                                 text = "Paper Menu",
                                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                                color = Color(0xFF1F1202)
+                                                color = colors.onAmber
                                             )
                                         }
                                     }
@@ -225,7 +233,7 @@ fun CustomerMenuScreen(
                                     Text(
                                         text = "Salam, $firstName!",
                                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                                        color = TextPrimary
+                                        color = Color(0xFFF8FAFC)
                                     )
                                     Text(
                                         text = BrandInfo.FOOTER_SLOGAN,
@@ -240,7 +248,7 @@ fun CustomerMenuScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(DarkSurface)
+                                .background(colors.surface)
                                 .padding(horizontal = 14.dp, vertical = 9.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
@@ -248,7 +256,7 @@ fun CustomerMenuScreen(
                             Text(
                                 text = BrandInfo.SHORT_ADDRESS,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = TextSecondary,
+                                color = colors.textSecondary,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f)
@@ -261,7 +269,7 @@ fun CustomerMenuScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Phone,
                                     contentDescription = null,
-                                    tint = BrandAmberSoft,
+                                    tint = colors.amberSoft,
                                     modifier = Modifier.size(13.dp)
                                 )
                                 Text(
@@ -270,7 +278,7 @@ fun CustomerMenuScreen(
                                         fontFamily = JetBrainsMono,
                                         fontWeight = FontWeight.Bold
                                     ),
-                                    color = BrandAmberSoft
+                                    color = colors.amberSoft
                                 )
                             }
                         }
@@ -283,12 +291,12 @@ fun CustomerMenuScreen(
                 OutlinedTextField(
                     value = orderState.searchQuery,
                     onValueChange = onSearchQueryChange,
-                    placeholder = { Text("Search Pizza, Zinger, Shawarma, Pasta, Deals...", color = TextMuted) },
+                    placeholder = { Text("Search Pizza, Zinger, Shawarma, Pasta, Deals...", color = colors.textMuted) },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Rounded.Search,
                             contentDescription = null,
-                            tint = BrandAmberSoft,
+                            tint = colors.amberSoft,
                             modifier = Modifier.size(20.dp)
                         )
                     },
@@ -298,7 +306,7 @@ fun CustomerMenuScreen(
                                 Icon(
                                     imageVector = Icons.Rounded.Close,
                                     contentDescription = "Clear search",
-                                    tint = TextSecondary,
+                                    tint = colors.textSecondary,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -307,12 +315,13 @@ fun CustomerMenuScreen(
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = BrandAmberBright,
-                        unfocusedBorderColor = DarkBorder,
-                        focusedContainerColor = DarkSurface,
-                        unfocusedContainerColor = DarkSurface,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary
+                        focusedBorderColor = colors.amberBright,
+                        unfocusedBorderColor = colors.border,
+                        focusedContainerColor = colors.surface,
+                        unfocusedContainerColor = colors.surface,
+                        focusedTextColor = colors.textPrimary,
+                        unfocusedTextColor = colors.textPrimary,
+                        cursorColor = colors.amberBright
                     ),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -338,7 +347,7 @@ fun CustomerMenuScreen(
                             Icon(
                                 imageVector = Icons.Rounded.LocalFireDepartment,
                                 contentDescription = null,
-                                tint = BrandAmberBright,
+                                tint = colors.amberBright,
                                 modifier = Modifier.size(20.dp)
                             )
                             Text(
@@ -347,13 +356,13 @@ fun CustomerMenuScreen(
                                     letterSpacing = 0.8.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 ),
-                                color = BrandAmberSoft
+                                color = colors.amberSoft
                             )
                         }
                         Text(
-                            text = "Swipe →",
+                            text = "Tap any deal →",
                             style = MaterialTheme.typography.labelSmall,
-                            color = TextMuted
+                            color = colors.textMuted
                         )
                     }
                 }
@@ -367,7 +376,8 @@ fun CustomerMenuScreen(
                             HotDealItemCard(
                                 deal = deal,
                                 quantityInCart = qtyMap[deal.id] ?: 0,
-                                onAddDeal = { onAddMenuItem(deal, null) }
+                                onCardClick = { selectedDetailItem = deal },
+                                onAddDeal = { onAddMenuItem(deal, null, 1) }
                             )
                         }
                     }
@@ -383,7 +393,7 @@ fun CustomerMenuScreen(
                             letterSpacing = 1.2.sp,
                             fontWeight = FontWeight.Bold
                         ),
-                        color = TextSecondary,
+                        color = colors.textSecondary,
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
                     LazyRow(
@@ -394,10 +404,10 @@ fun CustomerMenuScreen(
                             val isSelected = category == orderState.selectedCategory
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
-                                color = if (isSelected) BrandAmber else DarkSurface,
+                                color = if (isSelected) colors.amber else colors.surface,
                                 border = BorderStroke(
                                     1.dp,
-                                    if (isSelected) BrandAmberBright else DarkBorder
+                                    if (isSelected) colors.amberBright else colors.border
                                 ),
                                 modifier = Modifier
                                     .height(40.dp)
@@ -414,7 +424,7 @@ fun CustomerMenuScreen(
                                         style = MaterialTheme.typography.labelMedium.copy(
                                             fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold
                                         ),
-                                        color = if (isSelected) Color(0xFF1F1202) else TextSecondary
+                                        color = if (isSelected) colors.onAmber else colors.textSecondary
                                     )
                                 }
                             }
@@ -423,13 +433,13 @@ fun CustomerMenuScreen(
                 }
             }
 
-            // 5. Filtered Menu Items (Supports both Single Price & Multi-Size S/M/L/XL/F1/F2)
+            // 5. Filtered Menu Items (Tap card for Item Detail Popup, or quick-add directly)
             if (filteredMenu.isEmpty()) {
                 item(key = "empty_search") {
                     Surface(
                         shape = RoundedCornerShape(18.dp),
-                        color = DarkSurface,
-                        border = BorderStroke(1.dp, DarkBorder),
+                        color = colors.surface,
+                        border = BorderStroke(1.dp, colors.border),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp)
@@ -439,8 +449,8 @@ fun CustomerMenuScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
-                            Text("No items found", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                            Text("Try another category or search term.", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                            Text("No items found", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                            Text("Try another category or search term.", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
                         }
                     }
                 }
@@ -449,7 +459,8 @@ fun CustomerMenuScreen(
                     CustomerMenuItemCard(
                         item = item,
                         qtyMap = qtyMap,
-                        onAdd = { variant -> onAddMenuItem(item, variant) },
+                        onCardClick = { selectedDetailItem = item },
+                        onAdd = { variant -> onAddMenuItem(item, variant, 1) },
                         onIncrement = onIncrementItem,
                         onDecrement = onDecrementItem,
                         modifier = Modifier.padding(horizontal = 16.dp)
@@ -470,7 +481,7 @@ fun CustomerMenuScreen(
         ) {
             Surface(
                 shape = RoundedCornerShape(18.dp),
-                color = BrandAmber,
+                color = colors.amber,
                 shadowElevation = 10.dp,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -492,7 +503,7 @@ fun CustomerMenuScreen(
                     ) {
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = Color(0xFF1F1202)
+                            color = colors.onAmber
                         ) {
                             Text(
                                 text = "${orderState.totalItemCount}",
@@ -500,14 +511,14 @@ fun CustomerMenuScreen(
                                     fontFamily = JetBrainsMono,
                                     fontWeight = FontWeight.ExtraBold
                                 ),
-                                color = BrandAmberBright,
+                                color = BrandAmberSoft,
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
                             )
                         }
                         Text(
                             text = "View Cart & Order",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                            color = Color(0xFF1F1202)
+                            color = colors.onAmber
                         )
                     }
 
@@ -521,12 +532,12 @@ fun CustomerMenuScreen(
                                 fontFamily = JetBrainsMono,
                                 fontWeight = FontWeight.ExtraBold
                             ),
-                            color = Color(0xFF1F1202)
+                            color = colors.onAmber
                         )
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
                             contentDescription = "Go to cart",
-                            tint = Color(0xFF1F1202),
+                            tint = colors.onAmber,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -538,22 +549,39 @@ fun CustomerMenuScreen(
     if (showFlyersDialog) {
         OfficialFlyersDialog(onDismiss = { showFlyersDialog = false })
     }
+
+    selectedDetailItem?.let { detailItem ->
+        ItemDetailDialog(
+            item = detailItem,
+            qtyMap = qtyMap,
+            onAddToCart = onAddMenuItem,
+            onDismiss = { selectedDetailItem = null }
+        )
+    }
 }
 
 @Composable
 private fun HotDealItemCard(
     deal: MenuItem,
     quantityInCart: Int,
+    onCardClick: () -> Unit,
     onAddDeal: () -> Unit
 ) {
+    val colors = EneTheme.colors
+
     Surface(
         shape = RoundedCornerShape(20.dp),
-        color = DarkSurface,
+        color = colors.surface,
         border = BorderStroke(
             width = if (quantityInCart > 0) 1.5.dp else 1.dp,
-            color = if (quantityInCart > 0) BrandAmberBright else deal.accentColor.copy(alpha = 0.5f)
+            color = if (quantityInCart > 0) colors.amberBright else deal.accentColor.copy(alpha = 0.5f)
         ),
-        modifier = Modifier.width(262.dp)
+        shadowElevation = if (colors.isDark) 0.dp else 2.dp,
+        modifier = Modifier
+            .width(262.dp)
+            .testTag("deal_card_${deal.id}")
+            .clip(RoundedCornerShape(20.dp))
+            .clickable(onClick = onCardClick)
     ) {
         Column(
             modifier = Modifier
@@ -561,8 +589,8 @@ private fun HotDealItemCard(
                 .background(
                     Brush.verticalGradient(
                         colors = listOf(
-                            deal.accentColor.copy(alpha = 0.16f),
-                            DarkSurface
+                            deal.accentColor.copy(alpha = if (colors.isDark) 0.16f else 0.10f),
+                            colors.surface
                         )
                     )
                 )
@@ -571,7 +599,7 @@ private fun HotDealItemCard(
         ) {
             Surface(
                 shape = RoundedCornerShape(8.dp),
-                color = deal.accentColor.copy(alpha = 0.22f)
+                color = deal.accentColor.copy(alpha = if (colors.isDark) 0.22f else 0.14f)
             ) {
                 Text(
                     text = deal.tag.uppercase(),
@@ -579,7 +607,7 @@ private fun HotDealItemCard(
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 10.sp
                     ),
-                    color = BrandAmberSoft,
+                    color = colors.amberSoft,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                 )
             }
@@ -588,14 +616,14 @@ private fun HotDealItemCard(
                 Text(
                     text = deal.name,
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                    color = TextPrimary,
+                    color = colors.textPrimary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = deal.description,
                     style = MaterialTheme.typography.bodySmall,
-                    color = TextSecondary,
+                    color = colors.textSecondary,
                     maxLines = 2,
                     minLines = 2,
                     overflow = TextOverflow.Ellipsis
@@ -613,15 +641,15 @@ private fun HotDealItemCard(
                         fontFamily = JetBrainsMono,
                         fontWeight = FontWeight.ExtraBold
                     ),
-                    color = BrandAmberBright
+                    color = colors.amberBright
                 )
 
                 Button(
                     onClick = onAddDeal,
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = BrandAmber,
-                        contentColor = Color(0xFF1F1202)
+                        containerColor = colors.amber,
+                        contentColor = colors.onAmber
                     ),
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                     modifier = Modifier
@@ -649,23 +677,30 @@ private fun HotDealItemCard(
 private fun CustomerMenuItemCard(
     item: MenuItem,
     qtyMap: Map<String, Int>,
+    onCardClick: () -> Unit,
     onAdd: (PriceVariant?) -> Unit,
     onIncrement: (String) -> Unit,
     onDecrement: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = EneTheme.colors
     val variants = item.variants
     val singleQty = qtyMap[item.id] ?: 0
     val totalQty = if (variants.isEmpty()) singleQty else variants.sumOf { qtyMap["${item.id}_${it.label}"] ?: 0 }
 
     Surface(
         shape = RoundedCornerShape(18.dp),
-        color = DarkSurface,
+        color = colors.surface,
         border = BorderStroke(
             width = if (totalQty > 0) 1.5.dp else 1.dp,
-            color = if (totalQty > 0) BrandAmberBright else DarkBorder
+            color = if (totalQty > 0) colors.amberBright else colors.border
         ),
-        modifier = modifier.fillMaxWidth()
+        shadowElevation = if (colors.isDark) 0.dp else 1.5.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("menu_item_card_${item.id}")
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onCardClick)
     ) {
         Column(
             modifier = Modifier
@@ -682,7 +717,7 @@ private fun CustomerMenuItemCard(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(RoundedCornerShape(13.dp))
-                        .background(item.accentColor.copy(alpha = 0.16f)),
+                        .background(item.accentColor.copy(alpha = if (colors.isDark) 0.16f else 0.14f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -704,19 +739,19 @@ private fun CustomerMenuItemCard(
                         Text(
                             text = item.name,
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = TextPrimary,
+                            color = colors.textPrimary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
                         Surface(
                             shape = RoundedCornerShape(6.dp),
-                            color = DarkSurfaceElevated
+                            color = colors.surfaceElevated
                         ) {
                             Text(
                                 text = item.tag,
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                color = TextSecondary,
+                                color = colors.textSecondary,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
@@ -726,7 +761,7 @@ private fun CustomerMenuItemCard(
                         Text(
                             text = item.description,
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary,
+                            color = colors.textSecondary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -739,7 +774,7 @@ private fun CustomerMenuItemCard(
                                 fontFamily = JetBrainsMono,
                                 fontWeight = FontWeight.ExtraBold
                             ),
-                            color = BrandAmberSoft
+                            color = colors.amberSoft
                         )
                     }
                 }
@@ -751,10 +786,10 @@ private fun CustomerMenuItemCard(
                             onClick = { onAdd(null) },
                             shape = RoundedCornerShape(12.dp),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = BrandAmberContainer,
-                                contentColor = BrandAmberSoft
+                                containerColor = colors.amberContainer,
+                                contentColor = colors.amberSoft
                             ),
-                            border = BorderStroke(1.dp, BrandAmber.copy(alpha = 0.6f)),
+                            border = BorderStroke(1.dp, colors.amber.copy(alpha = 0.6f)),
                             contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
                             modifier = Modifier
                                 .height(48.dp)
@@ -771,15 +806,15 @@ private fun CustomerMenuItemCard(
                         ) {
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = DarkSurfaceElevated,
-                                border = BorderStroke(1.dp, DarkBorder),
+                                color = colors.surfaceElevated,
+                                border = BorderStroke(1.dp, colors.border),
                                 modifier = Modifier
                                     .size(48.dp)
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable { onDecrement(item.id) }
                             ) {
                                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                    Icon(Icons.Rounded.Remove, contentDescription = "Remove one", tint = TextPrimary, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.Remove, contentDescription = "Remove one", tint = colors.textPrimary, modifier = Modifier.size(18.dp))
                                 }
                             }
                             Text(
@@ -788,18 +823,18 @@ private fun CustomerMenuItemCard(
                                     fontFamily = JetBrainsMono,
                                     fontWeight = FontWeight.ExtraBold
                                 ),
-                                color = TextPrimary
+                                color = colors.textPrimary
                             )
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = BrandAmber,
+                                color = colors.amber,
                                 modifier = Modifier
                                     .size(48.dp)
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable { onIncrement(item.id) }
                             ) {
                                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                                    Icon(Icons.Rounded.Add, contentDescription = "Add one", tint = Color(0xFF1F1202), modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Rounded.Add, contentDescription = "Add one", tint = colors.onAmber, modifier = Modifier.size(18.dp))
                                 }
                             }
                         }
@@ -818,10 +853,10 @@ private fun CustomerMenuItemCard(
                         val vQty = qtyMap[vKey] ?: 0
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = if (vQty > 0) BrandAmber else DarkSlateBg,
+                            color = if (vQty > 0) colors.amber else colors.bg,
                             border = BorderStroke(
                                 1.dp,
-                                if (vQty > 0) BrandAmberBright else DarkBorder
+                                if (vQty > 0) colors.amberBright else colors.border
                             ),
                             modifier = Modifier
                                 .height(44.dp)
@@ -837,12 +872,12 @@ private fun CustomerMenuItemCard(
                                 Text(
                                     text = variant.label,
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                    color = if (vQty > 0) Color(0xFF1F1202) else TextPrimary
+                                    color = if (vQty > 0) colors.onAmber else colors.textPrimary
                                 )
                                 Text(
                                     text = "Rs.${variant.pricePkr}",
                                     style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMono),
-                                    color = if (vQty > 0) Color(0xFF1F1202) else BrandAmberSoft
+                                    color = if (vQty > 0) colors.onAmber else colors.amberSoft
                                 )
                                 if (vQty > 0) {
                                     Text(
@@ -851,7 +886,7 @@ private fun CustomerMenuItemCard(
                                             fontFamily = JetBrainsMono,
                                             fontWeight = FontWeight.ExtraBold
                                         ),
-                                        color = Color(0xFF1F1202)
+                                        color = colors.onAmber
                                     )
                                 }
                             }
@@ -867,6 +902,7 @@ private fun CustomerMenuItemCard(
 private fun OfficialFlyersDialog(
     onDismiss: () -> Unit
 ) {
+    val colors = EneTheme.colors
     var selectedTab by remember { mutableIntStateOf(0) }
     val tabs = listOf("Promo Deals", "Menu Page 1", "Menu Page 2")
     val flyerRes = when (selectedTab) {
@@ -884,8 +920,8 @@ private fun OfficialFlyersDialog(
                 .fillMaxWidth()
                 .padding(horizontal = 14.dp, vertical = 20.dp),
             shape = RoundedCornerShape(22.dp),
-            color = DarkSurface,
-            border = BorderStroke(1.dp, BrandAmber.copy(alpha = 0.6f))
+            color = colors.surface,
+            border = BorderStroke(1.dp, colors.amber.copy(alpha = 0.6f))
         ) {
             Column(
                 modifier = Modifier
@@ -902,19 +938,19 @@ private fun OfficialFlyersDialog(
                         Text(
                             text = "Official ENE Paper Menu",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                            color = TextPrimary
+                            color = colors.textPrimary
                         )
                         Text(
                             text = "${BrandInfo.TAGLINE} • ${BrandInfo.PHONE}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = BrandAmberSoft
+                            color = colors.amberSoft
                         )
                     }
                     IconButton(onClick = onDismiss) {
                         Icon(
                             imageVector = Icons.Rounded.Close,
                             contentDescription = "Close flyers",
-                            tint = TextSecondary
+                            tint = colors.textSecondary
                         )
                     }
                 }
@@ -927,8 +963,8 @@ private fun OfficialFlyersDialog(
                         val active = selectedTab == idx
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = if (active) BrandAmber else DarkSlateBg,
-                            border = BorderStroke(1.dp, if (active) BrandAmberBright else DarkBorder),
+                            color = if (active) colors.amber else colors.bg,
+                            border = BorderStroke(1.dp, if (active) colors.amberBright else colors.border),
                             modifier = Modifier
                                 .weight(1f)
                                 .height(42.dp)
@@ -939,7 +975,7 @@ private fun OfficialFlyersDialog(
                                 Text(
                                     text = label,
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = if (active) Color(0xFF1F1202) else TextSecondary,
+                                    color = if (active) colors.onAmber else colors.textSecondary,
                                     maxLines = 1
                                 )
                             }

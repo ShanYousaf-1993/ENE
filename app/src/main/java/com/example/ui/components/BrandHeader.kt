@@ -3,6 +3,7 @@ package com.example.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +18,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +32,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -36,29 +40,26 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.BrandInfo
-import com.example.ui.theme.BrandAmber
-import com.example.ui.theme.BrandAmberSoft
-import com.example.ui.theme.DarkSlateBg
-import com.example.ui.theme.DarkSlateDeep
-import com.example.ui.theme.EmeraldSale
-import com.example.ui.theme.EmeraldSaleContainer
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.EneTheme
 
 @Composable
 fun CustomerHeader(
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = EneTheme.colors
+
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(DarkSlateDeep)
+            .background(colors.bgDeep)
     ) {
         Image(
-            painter = painterResource(id = R.drawable.img_ene_official_quality),
+            painter = painterResource(id = R.drawable.img_ene_fastfood_hero_1796913385210),
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            alpha = 0.28f,
+            alpha = if (colors.isDark) 0.22f else 0.08f,
             modifier = Modifier.matchParentSize()
         )
         Box(
@@ -67,9 +68,9 @@ fun CustomerHeader(
                 .background(
                     Brush.horizontalGradient(
                         colors = listOf(
-                            DarkSlateDeep.copy(alpha = 0.94f),
-                            DarkSlateBg.copy(alpha = 0.78f),
-                            DarkSlateDeep.copy(alpha = 0.85f)
+                            colors.bgDeep.copy(alpha = 0.96f),
+                            colors.bg.copy(alpha = 0.84f),
+                            colors.bgDeep.copy(alpha = 0.90f)
                         )
                     )
                 )
@@ -96,14 +97,14 @@ fun CustomerHeader(
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = (-0.3).sp
                         ),
-                        color = TextPrimary,
+                        color = colors.textPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = BrandInfo.TAGLINE,
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = BrandAmberSoft,
+                        color = colors.amberSoft,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -111,14 +112,14 @@ fun CustomerHeader(
                         Icon(
                             imageVector = Icons.Rounded.LocationOn,
                             contentDescription = null,
-                            tint = BrandAmberSoft,
+                            tint = colors.amberSoft,
                             modifier = Modifier.size(12.dp)
                         )
                         Spacer(modifier = Modifier.width(2.dp))
                         Text(
                             text = "Hari Singh Pul • ${BrandInfo.PHONE}",
                             style = MaterialTheme.typography.labelSmall,
-                            color = TextSecondary,
+                            color = colors.textSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -126,27 +127,53 @@ fun CustomerHeader(
                 }
             }
 
-            Surface(
-                shape = RoundedCornerShape(999.dp),
-                color = EmeraldSaleContainer,
-                border = BorderStroke(1.dp, EmeraldSale.copy(alpha = 0.5f))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                Surface(
+                    shape = RoundedCornerShape(999.dp),
+                    color = colors.emeraldContainer,
+                    border = BorderStroke(1.dp, colors.emerald.copy(alpha = 0.5f))
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(EmeraldSale)
-                    )
-                    Text(
-                        text = "Open Now",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = EmeraldSale
-                    )
+                    Row(
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(colors.emerald)
+                        )
+                        Text(
+                            text = "Open",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = colors.emerald
+                        )
+                    }
+                }
+
+                // Dual Light / Dark Mode Switch Button
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = colors.surface,
+                    border = BorderStroke(1.dp, colors.border),
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("theme_toggle_button")
+                        .clip(RoundedCornerShape(12.dp))
+                        .clickable(onClick = onToggleTheme)
+                ) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                        Icon(
+                            imageVector = if (isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                            contentDescription = if (isDarkTheme) "Switch to Light Mode" else "Switch to Dark Mode",
+                            tint = colors.amberBright,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
                 }
             }
         }
@@ -155,10 +182,11 @@ fun CustomerHeader(
 
 @Composable
 private fun EneLogoBadge() {
+    val colors = EneTheme.colors
     Surface(
         shape = RoundedCornerShape(12.dp),
         color = Color(0xFF0A0B0E),
-        border = BorderStroke(1.2.dp, BrandAmber.copy(alpha = 0.85f)),
+        border = BorderStroke(1.2.dp, colors.amber.copy(alpha = 0.85f)),
         modifier = Modifier.size(46.dp)
     ) {
         Image(

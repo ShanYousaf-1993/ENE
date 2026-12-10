@@ -25,8 +25,10 @@ import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDone
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeliveryDining
 import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.ReceiptLong
@@ -44,12 +46,13 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -60,23 +63,8 @@ import com.example.model.LedgerRecord
 import com.example.model.OrderType
 import com.example.model.PaymentMethod
 import com.example.model.PkrFormatter
-import com.example.ui.theme.BrandAmber
-import com.example.ui.theme.BrandAmberBright
-import com.example.ui.theme.BrandAmberContainer
-import com.example.ui.theme.BrandAmberSoft
-import com.example.ui.theme.CoralExpense
-import com.example.ui.theme.DarkBorder
-import com.example.ui.theme.DarkSlateBg
-import com.example.ui.theme.DarkSurface
-import com.example.ui.theme.DarkSurfaceElevated
-import com.example.ui.theme.EmeraldSale
-import com.example.ui.theme.EmeraldSaleContainer
+import com.example.ui.theme.EneTheme
 import com.example.ui.theme.JetBrainsMono
-import com.example.ui.theme.SkyDigital
-import com.example.ui.theme.SkyDigitalContainer
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
 import com.example.viewmodel.CustomerOrderUiState
 
 @Composable
@@ -92,6 +80,8 @@ fun CustomerCartScreen(
     onBrowseMenu: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = EneTheme.colors
+
     if (orderState.cartItems.isEmpty()) {
         Box(
             modifier = modifier
@@ -101,8 +91,9 @@ fun CustomerCartScreen(
         ) {
             Surface(
                 shape = RoundedCornerShape(24.dp),
-                color = DarkSurface,
-                border = BorderStroke(1.dp, DarkBorder)
+                color = colors.surface,
+                border = BorderStroke(1.dp, colors.border),
+                shadowElevation = if (colors.isDark) 0.dp else 2.dp
             ) {
                 Column(
                     modifier = Modifier
@@ -115,32 +106,32 @@ fun CustomerCartScreen(
                         modifier = Modifier
                             .size(64.dp)
                             .clip(CircleShape)
-                            .background(BrandAmberContainer),
+                            .background(colors.amberContainer),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.ShoppingBag,
                             contentDescription = null,
-                            tint = BrandAmberBright,
+                            tint = colors.amberBright,
                             modifier = Modifier.size(30.dp)
                         )
                     }
                     Text(
                         text = "Your cart is empty",
                         style = MaterialTheme.typography.titleLarge,
-                        color = TextPrimary
+                        color = colors.textPrimary
                     )
                     Text(
                         text = "Explore our Hot Deals & Faisalabad signature dishes to start your order.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
+                        color = colors.textSecondary
                     )
                     Button(
                         onClick = onBrowseMenu,
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = BrandAmber,
-                            contentColor = Color(0xFF1F1202)
+                            containerColor = colors.amber,
+                            contentColor = colors.onAmber
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -169,8 +160,9 @@ fun CustomerCartScreen(
         item(key = "cart_items_card") {
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = DarkSurface,
-                border = BorderStroke(1.dp, DarkBorder)
+                color = colors.surface,
+                border = BorderStroke(1.dp, colors.border),
+                shadowElevation = if (colors.isDark) 0.dp else 1.5.dp
             ) {
                 Column(
                     modifier = Modifier
@@ -184,14 +176,14 @@ fun CustomerCartScreen(
                             letterSpacing = 1.1.sp,
                             fontWeight = FontWeight.Bold
                         ),
-                        color = BrandAmberSoft
+                        color = colors.amberSoft
                     )
 
                     orderState.cartItems.forEach { item ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(DarkSlateBg, RoundedCornerShape(14.dp))
+                                .background(colors.bg, RoundedCornerShape(14.dp))
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -200,14 +192,14 @@ fun CustomerCartScreen(
                                 Text(
                                     text = item.name,
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = TextPrimary,
+                                    color = colors.textPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = PkrFormatter.formatPkr(item.lineTotal),
                                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMono),
-                                    color = BrandAmberSoft
+                                    color = colors.amberSoft
                                 )
                             }
                             Row(
@@ -216,8 +208,8 @@ fun CustomerCartScreen(
                             ) {
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
-                                    color = DarkSurfaceElevated,
-                                    border = BorderStroke(1.dp, DarkBorder),
+                                    color = colors.surfaceElevated,
+                                    border = BorderStroke(1.dp, colors.border),
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(RoundedCornerShape(10.dp))
@@ -227,7 +219,7 @@ fun CustomerCartScreen(
                                         Icon(
                                             imageVector = Icons.Rounded.Remove,
                                             contentDescription = "Remove one ${item.name}",
-                                            tint = TextPrimary,
+                                            tint = colors.textPrimary,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -238,12 +230,12 @@ fun CustomerCartScreen(
                                         fontFamily = JetBrainsMono,
                                         fontWeight = FontWeight.Bold
                                     ),
-                                    color = TextPrimary,
+                                    color = colors.textPrimary,
                                     modifier = Modifier.padding(horizontal = 2.dp)
                                 )
                                 Surface(
                                     shape = RoundedCornerShape(10.dp),
-                                    color = BrandAmber,
+                                    color = colors.amber,
                                     modifier = Modifier
                                         .size(48.dp)
                                         .clip(RoundedCornerShape(10.dp))
@@ -253,7 +245,7 @@ fun CustomerCartScreen(
                                         Icon(
                                             imageVector = Icons.Rounded.Add,
                                             contentDescription = "Add one ${item.name}",
-                                            tint = Color(0xFF1F1202),
+                                            tint = colors.onAmber,
                                             modifier = Modifier.size(18.dp)
                                         )
                                     }
@@ -269,8 +261,9 @@ fun CustomerCartScreen(
         item(key = "delivery_details_card") {
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = DarkSurface,
-                border = BorderStroke(1.dp, DarkBorder)
+                color = colors.surface,
+                border = BorderStroke(1.dp, colors.border),
+                shadowElevation = if (colors.isDark) 0.dp else 1.5.dp
             ) {
                 Column(
                     modifier = Modifier
@@ -284,7 +277,7 @@ fun CustomerCartScreen(
                             letterSpacing = 1.1.sp,
                             fontWeight = FontWeight.Bold
                         ),
-                        color = TextSecondary
+                        color = colors.textSecondary
                     )
 
                     Row(
@@ -299,8 +292,8 @@ fun CustomerCartScreen(
                             val selected = orderState.orderType == type
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
-                                color = if (selected) BrandAmber else DarkSlateBg,
-                                border = BorderStroke(1.dp, if (selected) BrandAmberBright else DarkBorder),
+                                color = if (selected) colors.amber else colors.bg,
+                                border = BorderStroke(1.dp, if (selected) colors.amberBright else colors.border),
                                 modifier = Modifier
                                     .weight(1f)
                                     .height(50.dp)
@@ -316,7 +309,7 @@ fun CustomerCartScreen(
                                     Icon(
                                         imageVector = icon,
                                         contentDescription = type.label,
-                                        tint = if (selected) Color(0xFF1F1202) else TextSecondary,
+                                        tint = if (selected) colors.onAmber else colors.textSecondary,
                                         modifier = Modifier.size(18.dp)
                                     )
                                     Spacer(modifier = Modifier.width(6.dp))
@@ -326,7 +319,7 @@ fun CustomerCartScreen(
                                             fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
                                             fontSize = 13.sp
                                         ),
-                                        color = if (selected) Color(0xFF1F1202) else TextSecondary
+                                        color = if (selected) colors.onAmber else colors.textSecondary
                                     )
                                 }
                             }
@@ -337,8 +330,8 @@ fun CustomerCartScreen(
                     if (profile != null) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = DarkSlateBg,
-                            border = BorderStroke(1.dp, DarkBorder.copy(alpha = 0.7f))
+                            color = colors.bg,
+                            border = BorderStroke(1.dp, colors.border.copy(alpha = 0.7f))
                         ) {
                             Column(
                                 modifier = Modifier
@@ -349,7 +342,7 @@ fun CustomerCartScreen(
                                 Text(
                                     text = "Ordering as: ${profile.name}",
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = TextPrimary
+                                    color = colors.textPrimary
                                 )
                                 val contactLine = listOf(profile.phone, profile.email)
                                     .filter { it.isNotBlank() }
@@ -358,7 +351,7 @@ fun CustomerCartScreen(
                                     Text(
                                         text = contactLine,
                                         style = MaterialTheme.typography.bodySmall,
-                                        color = TextSecondary
+                                        color = colors.textSecondary
                                     )
                                 }
                             }
@@ -370,26 +363,27 @@ fun CustomerCartScreen(
                             value = orderState.deliveryAddress,
                             onValueChange = onDeliveryAddressChange,
                             label = { Text("Delivery Address (Faisalabad) *") },
-                            placeholder = { Text("e.g., House 12, Street 4, Peoples Colony", color = TextMuted) },
+                            placeholder = { Text("e.g., House 12, Street 4, Peoples Colony", color = colors.textMuted) },
                             leadingIcon = {
                                 Icon(
                                     imageVector = Icons.Rounded.LocationOn,
                                     contentDescription = null,
-                                    tint = BrandAmberSoft
+                                    tint = colors.amberSoft
                                 )
                             },
                             singleLine = false,
                             maxLines = 3,
                             shape = RoundedCornerShape(14.dp),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedBorderColor = BrandAmberBright,
-                                unfocusedBorderColor = DarkBorder,
-                                focusedLabelColor = BrandAmberSoft,
-                                unfocusedLabelColor = TextSecondary,
-                                focusedContainerColor = DarkSlateBg,
-                                unfocusedContainerColor = DarkSlateBg,
-                                focusedTextColor = TextPrimary,
-                                unfocusedTextColor = TextPrimary
+                                focusedBorderColor = colors.amberBright,
+                                unfocusedBorderColor = colors.border,
+                                focusedLabelColor = colors.amberSoft,
+                                unfocusedLabelColor = colors.textSecondary,
+                                focusedContainerColor = colors.bg,
+                                unfocusedContainerColor = colors.bg,
+                                focusedTextColor = colors.textPrimary,
+                                unfocusedTextColor = colors.textPrimary,
+                                cursorColor = colors.amberBright
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -404,8 +398,9 @@ fun CustomerCartScreen(
         item(key = "customer_checkout_summary") {
             Surface(
                 shape = RoundedCornerShape(20.dp),
-                color = DarkSurface,
-                border = BorderStroke(1.dp, DarkBorder)
+                color = colors.surface,
+                border = BorderStroke(1.dp, colors.border),
+                shadowElevation = if (colors.isDark) 0.dp else 1.5.dp
             ) {
                 Column(
                     modifier = Modifier
@@ -419,7 +414,7 @@ fun CustomerCartScreen(
                             letterSpacing = 1.1.sp,
                             fontWeight = FontWeight.Bold
                         ),
-                        color = TextSecondary
+                        color = colors.textSecondary
                     )
 
                     Row(
@@ -430,10 +425,10 @@ fun CustomerCartScreen(
                             val selected = method == orderState.paymentMethod
                             Surface(
                                 shape = RoundedCornerShape(12.dp),
-                                color = if (selected) BrandAmberContainer else DarkSlateBg,
+                                color = if (selected) colors.amberContainer else colors.bg,
                                 border = BorderStroke(
                                     width = if (selected) 1.5.dp else 1.dp,
-                                    color = if (selected) BrandAmberBright else DarkBorder
+                                    color = if (selected) colors.amberBright else colors.border
                                 ),
                                 modifier = Modifier
                                     .weight(1f)
@@ -449,7 +444,7 @@ fun CustomerCartScreen(
                                     Icon(
                                         imageVector = method.icon,
                                         contentDescription = method.label,
-                                        tint = if (selected) BrandAmberSoft else TextSecondary,
+                                        tint = if (selected) colors.amberSoft else colors.textSecondary,
                                         modifier = Modifier.size(16.dp)
                                     )
                                     Spacer(modifier = Modifier.height(2.dp))
@@ -458,14 +453,14 @@ fun CustomerCartScreen(
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
                                         ),
-                                        color = if (selected) BrandAmberSoft else TextSecondary
+                                        color = if (selected) colors.amberSoft else colors.textSecondary
                                     )
                                 }
                             }
                         }
                     }
 
-                    HorizontalDivider(color = DarkBorder.copy(alpha = 0.6f))
+                    HorizontalDivider(color = colors.border.copy(alpha = 0.6f))
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -475,7 +470,7 @@ fun CustomerCartScreen(
                         Text(
                             text = "Total Payable",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = TextPrimary
+                            color = colors.textPrimary
                         )
                         Text(
                             text = PkrFormatter.formatPkr(orderState.grandTotalPkr),
@@ -483,7 +478,7 @@ fun CustomerCartScreen(
                                 fontFamily = JetBrainsMono,
                                 fontWeight = FontWeight.ExtraBold
                             ),
-                            color = BrandAmberBright
+                            color = colors.amberBright
                         )
                     }
 
@@ -492,8 +487,8 @@ fun CustomerCartScreen(
                         enabled = !orderState.isSubmitting,
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = BrandAmber,
-                            contentColor = Color(0xFF1F1202)
+                            containerColor = colors.amber,
+                            contentColor = colors.onAmber
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -504,7 +499,7 @@ fun CustomerCartScreen(
                             CircularProgressIndicator(
                                 modifier = Modifier.size(22.dp),
                                 strokeWidth = 2.5.dp,
-                                color = Color(0xFF1F1202)
+                                color = colors.onAmber
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
@@ -537,10 +532,14 @@ fun CustomerCartScreen(
 fun CustomerOrdersProfileScreen(
     profile: CustomerProfile?,
     orders: List<LedgerRecord>,
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit,
     onOrderClick: (LedgerRecord) -> Unit,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val colors = EneTheme.colors
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
@@ -550,8 +549,9 @@ fun CustomerOrdersProfileScreen(
         item(key = "customer_profile_card") {
             Surface(
                 shape = RoundedCornerShape(22.dp),
-                color = DarkSurface,
-                border = BorderStroke(1.dp, DarkBorder)
+                color = colors.surface,
+                border = BorderStroke(1.dp, colors.border),
+                shadowElevation = if (colors.isDark) 0.dp else 1.5.dp
             ) {
                 Column(
                     modifier = Modifier
@@ -567,7 +567,7 @@ fun CustomerOrdersProfileScreen(
                             modifier = Modifier
                                 .size(54.dp)
                                 .clip(CircleShape)
-                                .background(BrandAmberContainer),
+                                .background(colors.amberContainer),
                             contentAlignment = Alignment.Center
                         ) {
                             val initials = profile?.name
@@ -582,7 +582,7 @@ fun CustomerOrdersProfileScreen(
                                     fontFamily = JetBrainsMono,
                                     fontWeight = FontWeight.ExtraBold
                                 ),
-                                color = BrandAmberBright
+                                color = colors.amberBright
                             )
                         }
 
@@ -590,11 +590,11 @@ fun CustomerOrdersProfileScreen(
                             Text(
                                 text = profile?.name ?: "Guest Customer",
                                 style = MaterialTheme.typography.titleLarge,
-                                color = TextPrimary
+                                color = colors.textPrimary
                             )
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
-                                color = EmeraldSaleContainer,
+                                color = colors.emeraldContainer,
                                 modifier = Modifier.padding(top = 4.dp)
                             ) {
                                 Row(
@@ -605,13 +605,13 @@ fun CustomerOrdersProfileScreen(
                                     Icon(
                                         imageVector = Icons.Rounded.CloudDone,
                                         contentDescription = null,
-                                        tint = EmeraldSale,
+                                        tint = colors.emerald,
                                         modifier = Modifier.size(13.dp)
                                     )
                                     Text(
                                         text = if (profile?.isSyncedToUsersSheet == true) "Verified Eat & Earn Member" else "Eat & Earn Member",
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = EmeraldSale
+                                        color = colors.emerald
                                     )
                                 }
                             }
@@ -626,13 +626,13 @@ fun CustomerOrdersProfileScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Phone,
                                 contentDescription = null,
-                                tint = BrandAmberSoft,
+                                tint = colors.amberSoft,
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
                                 text = profile!!.phone,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = TextSecondary
+                                color = colors.textSecondary
                             )
                         }
                     }
@@ -645,34 +645,89 @@ fun CustomerOrdersProfileScreen(
                             Icon(
                                 imageVector = Icons.Rounded.Email,
                                 contentDescription = null,
-                                tint = BrandAmberSoft,
+                                tint = colors.amberSoft,
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
                                 text = profile!!.email,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = TextSecondary
+                                color = colors.textSecondary
+                            )
+                        }
+                    }
+
+                    // Dual Theme Switcher Row
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.bg,
+                        border = BorderStroke(1.dp, colors.border.copy(alpha = 0.7f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable(onClick = onToggleTheme)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = if (isDarkTheme) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
+                                    contentDescription = null,
+                                    tint = colors.amberBright,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Column {
+                                    Text(
+                                        text = "App Theme",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = colors.textPrimary
+                                    )
+                                    Text(
+                                        text = if (isDarkTheme) "Dark Mode Active" else "Light Mode Active",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.textSecondary
+                                    )
+                                }
+                            }
+                            Switch(
+                                checked = isDarkTheme,
+                                onCheckedChange = { onToggleTheme() },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = colors.onAmber,
+                                    checkedTrackColor = colors.amber,
+                                    uncheckedThumbColor = colors.amberBright,
+                                    uncheckedTrackColor = colors.surfaceElevated,
+                                    uncheckedBorderColor = colors.border
+                                ),
+                                modifier = Modifier.testTag("profile_theme_switch")
                             )
                         }
                     }
 
                     OutlinedButton(
                         onClick = onLogout,
-                        border = BorderStroke(1.dp, CoralExpense.copy(alpha = 0.5f)),
+                        border = BorderStroke(1.dp, colors.coral.copy(alpha = 0.5f)),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(46.dp)
+                            .height(48.dp)
                             .testTag("customer_logout_button")
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.Logout,
                             contentDescription = null,
-                            tint = CoralExpense,
+                            tint = colors.coral,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Sign Out", color = CoralExpense, fontWeight = FontWeight.Bold)
+                        Text("Sign Out", color = colors.coral, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -691,12 +746,12 @@ fun CustomerOrdersProfileScreen(
                         letterSpacing = 1.2.sp,
                         fontWeight = FontWeight.Bold
                     ),
-                    color = TextSecondary
+                    color = colors.textSecondary
                 )
                 Text(
                     text = "${orders.size} orders",
                     style = MaterialTheme.typography.labelSmall,
-                    color = TextMuted
+                    color = colors.textMuted
                 )
             }
         }
@@ -705,8 +760,8 @@ fun CustomerOrdersProfileScreen(
             item(key = "empty_customer_orders") {
                 Surface(
                     shape = RoundedCornerShape(18.dp),
-                    color = DarkSurface,
-                    border = BorderStroke(1.dp, DarkBorder)
+                    color = colors.surface,
+                    border = BorderStroke(1.dp, colors.border)
                 ) {
                     Column(
                         modifier = Modifier
@@ -718,18 +773,18 @@ fun CustomerOrdersProfileScreen(
                         Icon(
                             imageVector = Icons.Rounded.ReceiptLong,
                             contentDescription = null,
-                            tint = BrandAmberSoft,
+                            tint = colors.amberSoft,
                             modifier = Modifier.size(28.dp)
                         )
                         Text(
                             text = "No orders placed yet",
                             style = MaterialTheme.typography.titleSmall,
-                            color = TextPrimary
+                            color = colors.textPrimary
                         )
                         Text(
                             text = "Your confirmed Eat & Earn orders & receipts will appear here.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextSecondary
+                            color = colors.textSecondary
                         )
                     }
                 }
@@ -738,8 +793,9 @@ fun CustomerOrdersProfileScreen(
             items(orders, key = { it.id }) { order ->
                 Surface(
                     shape = RoundedCornerShape(18.dp),
-                    color = DarkSurface,
-                    border = BorderStroke(1.dp, DarkBorder),
+                    color = colors.surface,
+                    border = BorderStroke(1.dp, colors.border),
+                    shadowElevation = if (colors.isDark) 0.dp else 1.5.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(18.dp))
@@ -766,16 +822,16 @@ fun CustomerOrdersProfileScreen(
                                         fontFamily = JetBrainsMono,
                                         fontWeight = FontWeight.ExtraBold
                                     ),
-                                    color = BrandAmberSoft
+                                    color = colors.amberSoft
                                 )
                                 Surface(
                                     shape = RoundedCornerShape(6.dp),
-                                    color = SkyDigitalContainer
+                                    color = colors.skyContainer
                                 ) {
                                     Text(
                                         text = order.orderType,
                                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                        color = SkyDigital,
+                                        color = colors.sky,
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                     )
                                 }
@@ -786,14 +842,14 @@ fun CustomerOrdersProfileScreen(
                                     fontFamily = JetBrainsMono,
                                     fontWeight = FontWeight.ExtraBold
                                 ),
-                                color = EmeraldSale
+                                color = colors.emerald
                             )
                         }
 
                         Text(
                             text = order.itemsOrDescription,
                             style = MaterialTheme.typography.bodySmall,
-                            color = TextPrimary,
+                            color = colors.textPrimary,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -805,12 +861,12 @@ fun CustomerOrdersProfileScreen(
                             Text(
                                 text = "${order.paymentMethod} • ${PkrFormatter.formatDateTime(order.timestampMillis)}",
                                 style = MaterialTheme.typography.labelSmall,
-                                color = TextMuted
+                                color = colors.textMuted
                             )
                             Text(
                                 text = "View Receipt",
                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = BrandAmberSoft
+                                color = colors.amberSoft
                             )
                         }
                     }

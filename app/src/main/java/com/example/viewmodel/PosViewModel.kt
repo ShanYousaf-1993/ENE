@@ -22,6 +22,7 @@ import com.example.model.PaymentMethod
 import com.example.model.PkrFormatter
 import com.example.model.PriceVariant
 import com.example.model.ReceiptData
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -72,6 +73,12 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         menuDao = db.menuDao(),
         sheetsApi = sheetsApi,
         settingsStore = settingsStore
+    )
+
+    val isDarkTheme: StateFlow<Boolean> = settingsStore.isDarkThemeFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = true
     )
 
     val appRole: StateFlow<AppRole> = repository.appRoleFlow.stateIn(
@@ -132,17 +139,49 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         initialValue = emptyList()
     )
 
+    private var menuRefreshJob: Job? = null
+    private var updateCheckJob: Job? = null
+    private var lastForegroundRefreshMillis: Long = 0L
+
     init {
-        viewModelScope.launch {
-            repository.seedMenuIfEmpty()
-            repository.refreshMenuSilentlyFromSheets()
+        refreshLiveDataFromSheets(force = true)
+    }
+
+    /**
+     * Called automatically whenever the app launches or resumes into the foreground (ON_RESUME).
+     * Refreshes live menu/deals/PKR prices (?action=menu) and appConfig update check
+     * (?action=appConfig&app=customer) without requiring any manual pull-to-refresh.
+     */
+    fun onAppForegrounded() {
+        refreshLiveDataFromSheets(force = false)
+    }
+
+    private fun refreshLiveDataFromSheets(force: Boolean) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastForegroundRefreshMillis < FOREGROUND_REFRESH_DEBOUNCE_MS) {
+            return
         }
-        viewModelScope.launch {
-            val update = updateChecker.checkForUpdateSilently()
-            if (update != null) {
-                _availableUpdate.value = update
+        lastForegroundRefreshMillis = now
+
+        if (menuRefreshJob?.isActive != true) {
+            menuRefreshJob = viewModelScope.launch {
+                repository.seedMenuIfEmpty()
+                repository.refreshMenuSilentlyFromSheets()
             }
         }
+
+        if (updateCheckJob?.isActive != true) {
+            updateCheckJob = viewModelScope.launch {
+                val update = updateChecker.checkForUpdateSilently()
+                if (update != null) {
+                    _availableUpdate.value = update
+                }
+            }
+        }
+    }
+
+    companion object {
+        private const val FOREGROUND_REFRESH_DEBOUNCE_MS = 3_000L
     }
 
     fun onUpdateNowClicked() {
@@ -156,6 +195,13 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         val current = _availableUpdate.value
         if (current != null && !current.forceUpdate) {
             _availableUpdate.value = null
+        }
+    }
+
+    fun toggleThemeMode() {
+        val nextIsDark = !isDarkTheme.value
+        viewModelScope.launch {
+            settingsStore.setDarkTheme(nextIsDark)
         }
     }
 
@@ -235,7 +281,12 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         _customerOrderState.update { it.copy(searchQuery = query) }
     }
 
-    fun addMenuItemToCustomerCart(item: MenuItem, variant: PriceVariant? = null) {
+    fun addMenuItemToCustomerCart(
+        item: MenuItem,
+        variant: PriceVariant? = null,
+        quantity: Int = 1
+    ) {
+        val safeQty = quantity.coerceAtLeast(1)
         val cartId = if (variant != null) "${item.id}_${variant.label}" else item.id
         val cartName = if (variant != null) "${item.name} (${variant.label})" else item.name
         val unitPrice = variant?.pricePkr ?: item.pricePkr
@@ -244,21 +295,22 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
             val existing = state.cartItems.find { it.id == cartId }
             val updated = if (existing != null) {
                 state.cartItems.map {
-                    if (it.id == cartId) it.copy(quantity = it.quantity + 1) else it
+                    if (it.id == cartId) it.copy(quantity = it.quantity + safeQty) else it
                 }
             } else {
                 state.cartItems + CartItem(
                     id = cartId,
                     name = cartName,
                     unitPricePkr = unitPrice,
-                    quantity = 1,
+                    quantity = safeQty,
                     isCustom = false
                 )
             }
             state.copy(cartItems = updated)
         }
-        if (item.isDeal || variant != null) {
-            emitToast("Added $cartName (${PkrFormatter.formatPkr(unitPrice)})")
+        if (item.isDeal || variant != null || safeQty > 1) {
+            val qtyPrefix = if (safeQty > 1) "${safeQty}x " else ""
+            emitToast("Added $qtyPrefix$cartName (${PkrFormatter.formatPkr(unitPrice * safeQty)})")
         }
     }
 

@@ -49,6 +49,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -57,11 +58,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.model.AppRole
@@ -75,19 +78,8 @@ import com.example.ui.screens.AuthGateScreen
 import com.example.ui.screens.CustomerCartScreen
 import com.example.ui.screens.CustomerMenuScreen
 import com.example.ui.screens.CustomerOrdersProfileScreen
-import com.example.ui.theme.BrandAmber
-import com.example.ui.theme.BrandAmberBright
-import com.example.ui.theme.BrandAmberContainer
-import com.example.ui.theme.CoralExpense
-import com.example.ui.theme.CoralExpenseContainer
-import com.example.ui.theme.DarkBorder
-import com.example.ui.theme.DarkSlateBg
-import com.example.ui.theme.DarkSlateDeep
 import com.example.ui.theme.EatAndEarnTheme
-import com.example.ui.theme.EmeraldSale
-import com.example.ui.theme.EmeraldSaleContainer
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.EneTheme
 import com.example.viewmodel.CustomerOrderUiState
 import com.example.viewmodel.PosViewModel
 
@@ -110,8 +102,29 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
         )
         setContent {
-            EatAndEarnTheme {
-                EatAndEarnApp()
+            val viewModel: PosViewModel = viewModel()
+            val isDarkTheme by viewModel.isDarkTheme.collectAsStateWithLifecycle()
+
+            DisposableEffect(isDarkTheme) {
+                if (isDarkTheme) {
+                    enableEdgeToEdge(
+                        statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
+                        navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    )
+                } else {
+                    enableEdgeToEdge(
+                        statusBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
+                        navigationBarStyle = SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                    )
+                }
+                onDispose {}
+            }
+
+            EatAndEarnTheme(darkTheme = isDarkTheme) {
+                EatAndEarnApp(
+                    viewModel = viewModel,
+                    isDarkTheme = isDarkTheme
+                )
             }
         }
     }
@@ -119,8 +132,10 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun EatAndEarnApp(
-    viewModel: PosViewModel = viewModel()
+    viewModel: PosViewModel = viewModel(),
+    isDarkTheme: Boolean = true
 ) {
+    val colors = EneTheme.colors
     val appRole by viewModel.appRole.collectAsStateWithLifecycle()
     val customerProfile by viewModel.customerProfile.collectAsStateWithLifecycle()
     val authState by viewModel.authState.collectAsStateWithLifecycle()
@@ -132,6 +147,19 @@ fun EatAndEarnApp(
 
     val snackbarHostState = remember { SnackbarHostState() }
     var lastToastWasError by remember { mutableStateOf(false) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, viewModel) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.onAppForegrounded()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.toastEvents.collect { toast ->
@@ -149,7 +177,7 @@ fun EatAndEarnApp(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(DarkSlateBg)
+            .background(colors.bg)
     ) {
         Crossfade(
             targetState = appRole,
@@ -158,7 +186,7 @@ fun EatAndEarnApp(
             when (role) {
                 AppRole.AUTH -> {
                     Scaffold(
-                        containerColor = DarkSlateDeep,
+                        containerColor = colors.bgDeep,
                         contentWindowInsets = WindowInsets(0, 0, 0, 0),
                         snackbarHost = {
                             EatAndEarnSnackbarHost(snackbarHostState, lastToastWasError)
@@ -166,6 +194,8 @@ fun EatAndEarnApp(
                     ) { innerPadding ->
                         AuthGateScreen(
                             state = authState,
+                            isDarkTheme = isDarkTheme,
+                            onToggleTheme = viewModel::toggleThemeMode,
                             onNameChange = viewModel::updateAuthFullName,
                             onEmailChange = viewModel::updateAuthEmail,
                             onPhoneChange = viewModel::updateAuthPhone,
@@ -178,6 +208,8 @@ fun EatAndEarnApp(
                 AppRole.CUSTOMER -> {
                     CustomerAppShell(
                         viewModel = viewModel,
+                        isDarkTheme = isDarkTheme,
+                        onToggleTheme = viewModel::toggleThemeMode,
                         currentTab = currentTab,
                         onSelectTab = { currentTab = it },
                         profile = customerProfile,
@@ -218,6 +250,8 @@ fun EatAndEarnApp(
 @Composable
 private fun CustomerAppShell(
     viewModel: PosViewModel,
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit,
     currentTab: CustomerDestination,
     onSelectTab: (CustomerDestination) -> Unit,
     profile: CustomerProfile?,
@@ -227,6 +261,8 @@ private fun CustomerAppShell(
     snackbarHostState: SnackbarHostState,
     lastToastWasError: Boolean
 ) {
+    val colors = EneTheme.colors
+
     BackHandler(enabled = currentTab != CustomerDestination.MENU) {
         onSelectTab(CustomerDestination.MENU)
     }
@@ -236,18 +272,23 @@ private fun CustomerAppShell(
 
         Scaffold(
             modifier = Modifier.fillMaxSize(),
-            containerColor = DarkSlateBg,
+            containerColor = colors.bg,
             contentWindowInsets = WindowInsets(0, 0, 0, 0),
-            topBar = { CustomerHeader() },
+            topBar = {
+                CustomerHeader(
+                    isDarkTheme = isDarkTheme,
+                    onToggleTheme = onToggleTheme
+                )
+            },
             bottomBar = {
                 if (!useRail) {
                     Surface(
-                        color = DarkSlateDeep,
-                        border = BorderStroke(1.dp, DarkBorder.copy(alpha = 0.5f))
+                        color = colors.bgDeep,
+                        border = BorderStroke(1.dp, colors.border.copy(alpha = 0.5f))
                     ) {
                         NavigationBar(
-                            containerColor = DarkSlateDeep,
-                            contentColor = TextPrimary,
+                            containerColor = colors.bgDeep,
+                            contentColor = colors.textPrimary,
                             windowInsets = WindowInsets.navigationBars,
                             tonalElevation = 0.dp
                         ) {
@@ -272,11 +313,11 @@ private fun CustomerAppShell(
                                         )
                                     },
                                     colors = NavigationBarItemDefaults.colors(
-                                        selectedIconColor = BrandAmberBright,
-                                        selectedTextColor = BrandAmberBright,
-                                        indicatorColor = BrandAmberContainer,
-                                        unselectedIconColor = TextSecondary,
-                                        unselectedTextColor = TextSecondary
+                                        selectedIconColor = colors.amberBright,
+                                        selectedTextColor = colors.amberBright,
+                                        indicatorColor = colors.amberContainer,
+                                        unselectedIconColor = colors.textSecondary,
+                                        unselectedTextColor = colors.textSecondary
                                     ),
                                     modifier = Modifier.testTag(dest.testTag)
                                 )
@@ -294,8 +335,8 @@ private fun CustomerAppShell(
             ) {
                 if (useRail) {
                     NavigationRail(
-                        containerColor = DarkSlateDeep,
-                        contentColor = TextPrimary,
+                        containerColor = colors.bgDeep,
+                        contentColor = colors.textPrimary,
                         modifier = Modifier.fillMaxHeight()
                     ) {
                         CustomerDestination.entries.forEach { dest ->
@@ -312,11 +353,11 @@ private fun CustomerAppShell(
                                 },
                                 label = { Text(dest.label) },
                                 colors = NavigationRailItemDefaults.colors(
-                                    selectedIconColor = BrandAmberBright,
-                                    selectedTextColor = BrandAmberBright,
-                                    indicatorColor = BrandAmberContainer,
-                                    unselectedIconColor = TextSecondary,
-                                    unselectedTextColor = TextSecondary
+                                    selectedIconColor = colors.amberBright,
+                                    selectedTextColor = colors.amberBright,
+                                    indicatorColor = colors.amberContainer,
+                                    unselectedIconColor = colors.textSecondary,
+                                    unselectedTextColor = colors.textSecondary
                                 ),
                                 modifier = Modifier.testTag(dest.testTag)
                             )
@@ -362,6 +403,8 @@ private fun CustomerAppShell(
                                 CustomerDestination.ORDERS -> CustomerOrdersProfileScreen(
                                     profile = profile,
                                     orders = customerOrders,
+                                    isDarkTheme = isDarkTheme,
+                                    onToggleTheme = onToggleTheme,
                                     onOrderClick = viewModel::openReceiptFromLedger,
                                     onLogout = viewModel::logoutCustomer
                                 )
@@ -379,17 +422,18 @@ private fun EatAndEarnSnackbarHost(
     snackbarHostState: SnackbarHostState,
     lastToastWasError: Boolean
 ) {
+    val colors = EneTheme.colors
     SnackbarHost(
         hostState = snackbarHostState,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
     ) { data ->
-        val bgColor = if (lastToastWasError) CoralExpenseContainer else EmeraldSaleContainer
-        val borderColor = if (lastToastWasError) CoralExpense else EmeraldSale
+        val bgColor = if (lastToastWasError) colors.coralContainer else colors.emeraldContainer
+        val borderColor = if (lastToastWasError) colors.coral else colors.emerald
         val icon = if (lastToastWasError) Icons.Rounded.ErrorOutline else Icons.Rounded.CheckCircle
         Snackbar(
             shape = RoundedCornerShape(16.dp),
             containerColor = bgColor,
-            contentColor = TextPrimary
+            contentColor = colors.textPrimary
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -406,7 +450,7 @@ private fun EatAndEarnSnackbarHost(
                 Text(
                     text = data.visuals.message,
                     style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = TextPrimary
+                    color = colors.textPrimary
                 )
             }
         }
@@ -419,12 +463,13 @@ private fun NavIconWithBadge(
     label: String,
     badgeCount: Int
 ) {
+    val colors = EneTheme.colors
     if (badgeCount > 0) {
         BadgedBox(
             badge = {
                 Badge(
-                    containerColor = BrandAmber,
-                    contentColor = Color(0xFF1F1202)
+                    containerColor = colors.amber,
+                    contentColor = colors.onAmber
                 ) {
                     Text(
                         text = if (badgeCount > 99) "99+" else "$badgeCount",

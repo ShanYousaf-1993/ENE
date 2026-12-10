@@ -31,7 +31,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -40,17 +39,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.data.AppUpdateInfo
-import com.example.ui.theme.BrandAmber
-import com.example.ui.theme.BrandAmberBright
-import com.example.ui.theme.BrandAmberContainer
-import com.example.ui.theme.BrandAmberSoft
-import com.example.ui.theme.DarkBorder
-import com.example.ui.theme.DarkSlateBg
-import com.example.ui.theme.DarkSurface
+import com.example.ui.theme.EneTheme
 import com.example.ui.theme.JetBrainsMono
-import com.example.ui.theme.TextMuted
-import com.example.ui.theme.TextPrimary
-import com.example.ui.theme.TextSecondary
 
 @Composable
 fun AppUpdateDialog(
@@ -59,6 +49,8 @@ fun AppUpdateDialog(
     onDismissLater: () -> Unit
 ) {
     val context = LocalContext.current
+    val colors = EneTheme.colors
+
     val formattedNewVersion = if (updateInfo.versionName.startsWith("v", ignoreCase = true)) {
         updateInfo.versionName
     } else {
@@ -83,8 +75,8 @@ fun AppUpdateDialog(
     ) {
         Surface(
             shape = RoundedCornerShape(24.dp),
-            color = DarkSurface,
-            border = BorderStroke(1.dp, BrandAmber.copy(alpha = 0.65f)),
+            color = colors.surface,
+            border = BorderStroke(1.dp, colors.amber.copy(alpha = 0.65f)),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("app_update_dialog")
@@ -100,13 +92,13 @@ fun AppUpdateDialog(
                     modifier = Modifier
                         .size(56.dp)
                         .clip(RoundedCornerShape(16.dp))
-                        .background(BrandAmberContainer),
+                        .background(colors.amberContainer),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SystemUpdate,
                         contentDescription = "App update available",
-                        tint = BrandAmberBright,
+                        tint = colors.amberBright,
                         modifier = Modifier.size(30.dp)
                     )
                 }
@@ -118,14 +110,14 @@ fun AppUpdateDialog(
                     Text(
                         text = "Update Available",
                         style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                        color = TextPrimary,
+                        color = colors.textPrimary,
                         textAlign = TextAlign.Center
                     )
 
                     Surface(
                         shape = RoundedCornerShape(999.dp),
-                        color = DarkSlateBg,
-                        border = BorderStroke(1.dp, DarkBorder)
+                        color = colors.bg,
+                        border = BorderStroke(1.dp, colors.border)
                     ) {
                         Text(
                             text = "$formattedCurrentVersion  →  $formattedNewVersion",
@@ -133,7 +125,7 @@ fun AppUpdateDialog(
                                 fontFamily = JetBrainsMono,
                                 fontWeight = FontWeight.Bold
                             ),
-                            color = BrandAmberSoft,
+                            color = colors.amberSoft,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         )
                     }
@@ -141,8 +133,8 @@ fun AppUpdateDialog(
 
                 Surface(
                     shape = RoundedCornerShape(14.dp),
-                    color = DarkSlateBg,
-                    border = BorderStroke(1.dp, DarkBorder.copy(alpha = 0.7f)),
+                    color = colors.bg,
+                    border = BorderStroke(1.dp, colors.border.copy(alpha = 0.7f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(
@@ -155,14 +147,14 @@ fun AppUpdateDialog(
                         Text(
                             text = "What's New",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = BrandAmberSoft
+                            color = colors.amberSoft
                         )
                         Text(
                             text = updateInfo.releaseNotes.ifBlank {
                                 "A newer version of ENE - Eat & Earn is ready with the latest menu, deals, and improvements."
                             },
                             style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary
+                            color = colors.textSecondary
                         )
                     }
                 }
@@ -188,8 +180,8 @@ fun AppUpdateDialog(
                         },
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = BrandAmber,
-                            contentColor = Color(0xFF1F1202)
+                            containerColor = colors.amber,
+                            contentColor = colors.onAmber
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -212,7 +204,7 @@ fun AppUpdateDialog(
                         OutlinedButton(
                             onClick = onDismissLater,
                             shape = RoundedCornerShape(14.dp),
-                            border = BorderStroke(1.dp, DarkBorder),
+                            border = BorderStroke(1.dp, colors.border),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(48.dp)
@@ -225,7 +217,7 @@ fun AppUpdateDialog(
                                 Text(
                                     text = "Later",
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = TextSecondary
+                                    color = colors.textSecondary
                                 )
                             }
                         }
@@ -233,7 +225,7 @@ fun AppUpdateDialog(
                         Text(
                             text = "This update is required to continue using ENE - Eat & Earn.",
                             style = MaterialTheme.typography.labelSmall,
-                            color = TextMuted,
+                            color = colors.textMuted,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth()
                         )

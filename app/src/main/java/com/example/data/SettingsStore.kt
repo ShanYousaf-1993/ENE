@@ -24,6 +24,11 @@ class SettingsStore(private val context: Context) {
     private val customerPhoneKey = stringPreferencesKey("customer_phone")
     private val customerRegisteredAtKey = longPreferencesKey("customer_registered_at")
     private val customerSyncedKey = booleanPreferencesKey("customer_synced")
+    private val isDarkThemeKey = booleanPreferencesKey("is_dark_theme")
+
+    val isDarkThemeFlow: Flow<Boolean> = context.eneDataStore.data.map { prefs ->
+        prefs[isDarkThemeKey] ?: true
+    }
 
     val customerProfileFlow: Flow<CustomerProfile?> = context.eneDataStore.data.map { prefs ->
         val name = prefs[customerNameKey].orEmpty().trim()
@@ -71,6 +76,12 @@ class SettingsStore(private val context: Context) {
             prefs.remove(customerRegisteredAtKey)
             prefs.remove(customerSyncedKey)
             prefs[appRoleKey] = AppRole.AUTH.name
+        }
+    }
+
+    suspend fun setDarkTheme(isDark: Boolean) {
+        context.eneDataStore.edit { prefs ->
+            prefs[isDarkThemeKey] = isDark
         }
     }
 }

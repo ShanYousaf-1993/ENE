@@ -56,12 +56,8 @@ import com.example.R
 import com.example.model.BrandInfo
 import com.example.model.PkrFormatter
 import com.example.model.ReceiptData
-import com.example.ui.theme.BrandAmber
-import com.example.ui.theme.DarkBorder
-import com.example.ui.theme.DarkSurface
-import com.example.ui.theme.EmeraldSale
+import com.example.ui.theme.EneTheme
 import com.example.ui.theme.JetBrainsMono
-import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.ThermalDivider
 import com.example.ui.theme.ThermalInk
 import com.example.ui.theme.ThermalMuted
@@ -76,6 +72,7 @@ fun ThermalReceiptModal(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val colors = EneTheme.colors
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -97,10 +94,10 @@ fun ThermalReceiptModal(
             ) {
                 Surface(
                     shape = RoundedCornerShape(999.dp),
-                    color = if (receipt.isSyncedToSheets) Color(0xFF0B3528) else Color(0xFF3A250B),
+                    color = if (receipt.isSyncedToSheets) colors.emeraldContainer else colors.amberContainer,
                     border = BorderStroke(
                         1.dp,
-                        if (receipt.isSyncedToSheets) EmeraldSale.copy(alpha = 0.5f) else BrandAmber.copy(alpha = 0.6f)
+                        if (receipt.isSyncedToSheets) colors.emerald.copy(alpha = 0.5f) else colors.amber.copy(alpha = 0.6f)
                     )
                 ) {
                     Row(
@@ -111,13 +108,13 @@ fun ThermalReceiptModal(
                         Icon(
                             imageVector = if (receipt.isSyncedToSheets) Icons.Rounded.CheckCircle else Icons.Rounded.Schedule,
                             contentDescription = null,
-                            tint = if (receipt.isSyncedToSheets) EmeraldSale else BrandAmber,
+                            tint = if (receipt.isSyncedToSheets) colors.emerald else colors.amberBright,
                             modifier = Modifier.size(16.dp)
                         )
                         Text(
                             text = if (receipt.isSyncedToSheets) "Order Sent to Kitchen" else "Saved Locally • Share via WhatsApp",
                             style = MaterialTheme.typography.labelSmall,
-                            color = if (receipt.isSyncedToSheets) EmeraldSale else Color(0xFFFBBF24)
+                            color = if (receipt.isSyncedToSheets) colors.emerald else colors.amberSoft
                         )
                     }
                 }
@@ -130,8 +127,8 @@ fun ThermalReceiptModal(
                 ) {
                     Surface(
                         shape = RoundedCornerShape(12.dp),
-                        color = DarkSurface,
-                        border = BorderStroke(1.dp, DarkBorder)
+                        color = colors.surface,
+                        border = BorderStroke(1.dp, colors.border)
                     ) {
                         Box(
                             modifier = Modifier.padding(8.dp),
@@ -140,7 +137,7 @@ fun ThermalReceiptModal(
                             Icon(
                                 imageVector = Icons.Rounded.Close,
                                 contentDescription = "Close receipt",
-                                tint = TextPrimary,
+                                tint = colors.textPrimary,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -379,10 +376,10 @@ fun ThermalReceiptModal(
             Button(
                 onClick = onDismiss,
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = DarkSurface,
-                    contentColor = TextPrimary
+                    containerColor = colors.surface,
+                    contentColor = colors.textPrimary
                 ),
-                border = BorderStroke(1.dp, DarkBorder),
+                border = BorderStroke(1.dp, colors.border),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -392,7 +389,7 @@ fun ThermalReceiptModal(
                 Icon(
                     imageVector = Icons.Rounded.AddShoppingCart,
                     contentDescription = null,
-                    tint = BrandAmber,
+                    tint = colors.amberBright,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))

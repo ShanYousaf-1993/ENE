@@ -125,6 +125,7 @@ class GoogleSheetsApi {
                     .get()
                     .header("User-Agent", "EatAndEarnCustomer/1.0")
                     .header("Accept", "application/json, text/plain, */*")
+                    .header("Cache-Control", "no-cache")
                     .build()
 
                 getClient.newCall(request).execute().use { response ->
