@@ -5,6 +5,8 @@ import android.util.Patterns
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.API_URL
+import com.example.data.AppUpdateChecker
+import com.example.data.AppUpdateInfo
 import com.example.data.GoogleSheetsApi
 import com.example.data.PosRepository
 import com.example.data.SettingsStore
@@ -137,12 +139,14 @@ data class DashboardUiState(
 class PosViewModel(application: Application) : AndroidViewModel(application) {
 
     private val db = AppDatabase.getInstance(application)
+    private val settingsStore = SettingsStore(application)
+    private val updateChecker = AppUpdateChecker(application, settingsStore)
 
     private val repository: PosRepository = PosRepository(
         dao = db.transactionDao(),
         menuDao = db.menuDao(),
         sheetsApi = GoogleSheetsApi(),
-        settingsStore = SettingsStore(application)
+        settingsStore = settingsStore
     )
 
     val appRole: StateFlow<AppRole> = repository.appRoleFlow.stateIn(
@@ -191,6 +195,9 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
 
     private val _showSheetsSettings = MutableStateFlow(false)
     val showSheetsSettings: StateFlow<Boolean> = _showSheetsSettings.asStateFlow()
+
+    private val _availableUpdate = MutableStateFlow<AppUpdateInfo?>(null)
+    val availableUpdate: StateFlow<AppUpdateInfo?> = _availableUpdate.asStateFlow()
 
     private val _toastEvents = MutableSharedFlow<ToastMessage>(extraBufferCapacity = 8)
     val toastEvents: SharedFlow<ToastMessage> = _toastEvents.asSharedFlow()
@@ -271,6 +278,26 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                 refreshFromGoogleSheets(silentOnUnconfigured = true)
             }
         }
+        viewModelScope.launch {
+            val update = updateChecker.checkForUpdateSilently()
+            if (update != null) {
+                _availableUpdate.value = update
+            }
+        }
+    }
+
+    fun onUpdateNowClicked() {
+        val current = _availableUpdate.value
+        _availableUpdate.value = null
+        if (current != null) {
+            viewModelScope.launch {
+                updateChecker.acknowledgeUpdateStarted(current)
+            }
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        _availableUpdate.value = null
     }
 
     fun isApiConfigured(url: String): Boolean = repository.isUrlConfigured(url)

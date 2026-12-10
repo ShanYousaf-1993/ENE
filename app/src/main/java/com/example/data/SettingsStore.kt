@@ -11,7 +11,13 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.AppRole
 import com.example.model.CustomerProfile
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+
+data class UpdateTrackingState(
+    val recordedBuildId: String,
+    val lastReleaseTimestamp: String
+)
 
 private val Context.eneDataStore: DataStore<Preferences> by preferencesDataStore(name = "ene_pos_settings")
 
@@ -26,6 +32,9 @@ class SettingsStore(private val context: Context) {
     private val customerPhoneKey = stringPreferencesKey("customer_phone")
     private val customerRegisteredAtKey = longPreferencesKey("customer_registered_at")
     private val customerSyncedKey = booleanPreferencesKey("customer_synced")
+
+    private val updateRecordedBuildIdKey = stringPreferencesKey("update_recorded_build_id")
+    private val updateLastReleaseTimestampKey = stringPreferencesKey("update_last_release_timestamp")
 
     val activeApiUrlFlow: Flow<String> = context.eneDataStore.data.map { prefs ->
         val customUrl = prefs[apiUrlKey]?.trim().orEmpty()
@@ -113,6 +122,21 @@ class SettingsStore(private val context: Context) {
     suspend fun updateAdminPin(newPin: String) {
         context.eneDataStore.edit { prefs ->
             prefs[adminPinKey] = newPin
+        }
+    }
+
+    suspend fun getUpdateTrackingSnapshot(): UpdateTrackingState {
+        val prefs = context.eneDataStore.data.first()
+        return UpdateTrackingState(
+            recordedBuildId = prefs[updateRecordedBuildIdKey].orEmpty(),
+            lastReleaseTimestamp = prefs[updateLastReleaseTimestampKey].orEmpty()
+        )
+    }
+
+    suspend fun saveUpdateTracking(buildId: String, releaseTimestamp: String) {
+        context.eneDataStore.edit { prefs ->
+            prefs[updateRecordedBuildIdKey] = buildId
+            prefs[updateLastReleaseTimestampKey] = releaseTimestamp
         }
     }
 

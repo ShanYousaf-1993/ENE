@@ -71,6 +71,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.model.AppRole
+import com.example.ui.components.AppUpdateDialog
 import com.example.ui.components.CustomerHeader
 import com.example.ui.components.EatAndEarnHeader
 import com.example.ui.components.SheetsSettingsDialog
@@ -156,6 +157,7 @@ fun EatAndEarnApp(
     val showSheetsSettings by viewModel.showSheetsSettings.collectAsStateWithLifecycle()
     val showAdminPinDialog by viewModel.showAdminPinDialog.collectAsStateWithLifecycle()
     val adminPinError by viewModel.adminPinError.collectAsStateWithLifecycle()
+    val availableUpdate by viewModel.availableUpdate.collectAsStateWithLifecycle()
     val activeApiUrl by viewModel.activeApiUrl.collectAsStateWithLifecycle()
     val isApiConfigured = remember(activeApiUrl) { viewModel.isApiConfigured(activeApiUrl) }
 
@@ -258,6 +260,15 @@ fun EatAndEarnApp(
             onSaveUrl = viewModel::saveApiUrl,
             onResetDefault = viewModel::resetApiUrl,
             onUpdateAdminPin = viewModel::updateAdminPin
+        )
+    }
+
+    // Built-in GitHub Releases Auto-Update Popup (for both Customers & Admins)
+    availableUpdate?.let { updateInfo ->
+        AppUpdateDialog(
+            updateInfo = updateInfo,
+            onUpdateNow = viewModel::onUpdateNowClicked,
+            onDismissLater = viewModel::dismissUpdateDialog
         )
     }
 }
