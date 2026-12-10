@@ -75,6 +75,7 @@ import com.example.ui.components.CustomerHeader
 import com.example.ui.components.EatAndEarnHeader
 import com.example.ui.components.SheetsSettingsDialog
 import com.example.ui.components.ThermalReceiptModal
+import com.example.ui.screens.AdminMenuManagerScreen
 import com.example.ui.screens.AdminPinDialog
 import com.example.ui.screens.AuthGateScreen
 import com.example.ui.screens.CustomerCartScreen
@@ -104,9 +105,10 @@ private enum class AdminDestination(
     val unselectedIcon: ImageVector,
     val testTag: String
 ) {
-    POS("New Order", Icons.Rounded.PointOfSale, Icons.Outlined.PointOfSale, "nav_tab_pos"),
+    POS("POS", Icons.Rounded.PointOfSale, Icons.Outlined.PointOfSale, "nav_tab_pos"),
+    MENU("Menu", Icons.Rounded.RestaurantMenu, Icons.Outlined.RestaurantMenu, "nav_tab_menu"),
     EXPENSES("Expenses", Icons.Rounded.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet, "nav_tab_expenses"),
-    DASHBOARD("Dashboard", Icons.Rounded.Analytics, Icons.Outlined.Analytics, "nav_tab_dashboard")
+    DASHBOARD("Ledger", Icons.Rounded.Analytics, Icons.Outlined.Analytics, "nav_tab_dashboard")
 }
 
 private enum class CustomerDestination(
@@ -144,6 +146,8 @@ fun EatAndEarnApp(
     val authState by viewModel.authState.collectAsStateWithLifecycle()
     val customerOrderState by viewModel.customerOrderState.collectAsStateWithLifecycle()
     val customerOrders by viewModel.customerOrders.collectAsStateWithLifecycle()
+    val menuItems by viewModel.menuItems.collectAsStateWithLifecycle()
+    val isSyncingMenu by viewModel.isSyncingMenu.collectAsStateWithLifecycle()
 
     val posState by viewModel.posState.collectAsStateWithLifecycle()
     val expenseState by viewModel.expenseState.collectAsStateWithLifecycle()
@@ -203,6 +207,7 @@ fun EatAndEarnApp(
                     CustomerAppShell(
                         viewModel = viewModel,
                         profile = customerProfile,
+                        menuItems = menuItems,
                         orderState = customerOrderState,
                         customerOrders = customerOrders,
                         snackbarHostState = snackbarHostState,
@@ -213,6 +218,8 @@ fun EatAndEarnApp(
                 AppRole.ADMIN -> {
                     AdminAppShell(
                         viewModel = viewModel,
+                        menuItems = menuItems,
+                        isSyncingMenu = isSyncingMenu,
                         posState = posState,
                         expenseState = expenseState,
                         dashboardState = dashboardState,
@@ -259,6 +266,7 @@ fun EatAndEarnApp(
 private fun CustomerAppShell(
     viewModel: PosViewModel,
     profile: com.example.model.CustomerProfile?,
+    menuItems: List<com.example.model.MenuItem>,
     orderState: com.example.viewmodel.CustomerOrderUiState,
     customerOrders: List<com.example.model.LedgerRecord>,
     snackbarHostState: SnackbarHostState,
@@ -376,9 +384,10 @@ private fun CustomerAppShell(
                             when (dest) {
                                 CustomerDestination.MENU -> CustomerMenuScreen(
                                     profile = profile,
+                                    menuItems = menuItems,
                                     orderState = orderState,
                                     onSelectCategory = viewModel::selectCustomerCategory,
-                                    onAddDeal = viewModel::addDealToCustomerCart,
+                                    onSearchQueryChange = viewModel::updateCustomerSearchQuery,
                                     onAddMenuItem = viewModel::addMenuItemToCustomerCart,
                                     onIncrementItem = viewModel::incrementCustomerCartItem,
                                     onDecrementItem = viewModel::decrementCustomerCartItem,
@@ -416,6 +425,8 @@ private fun CustomerAppShell(
 @Composable
 private fun AdminAppShell(
     viewModel: PosViewModel,
+    menuItems: List<com.example.model.MenuItem>,
+    isSyncingMenu: Boolean,
     posState: com.example.viewmodel.PosUiState,
     expenseState: com.example.viewmodel.ExpenseUiState,
     dashboardState: com.example.viewmodel.DashboardUiState,
@@ -544,7 +555,10 @@ private fun AdminAppShell(
                             when (dest) {
                                 AdminDestination.POS -> PosScreen(
                                     state = posState,
+                                    menuItems = menuItems,
                                     onSelectOrderType = viewModel::selectOrderType,
+                                    onSelectCategory = viewModel::selectPosCategory,
+                                    onSearchQueryChange = viewModel::updatePosSearchQuery,
                                     onTableNumberChange = viewModel::updateTableNumber,
                                     onCustomerNameChange = viewModel::updateCustomerName,
                                     onCustomerPhoneChange = viewModel::updateCustomerPhone,
@@ -557,6 +571,16 @@ private fun AdminAppShell(
                                     onDiscountChange = viewModel::updateDiscountInput,
                                     onSelectPaymentMethod = viewModel::selectPaymentMethod,
                                     onSubmitOrder = viewModel::submitSaleOrder
+                                )
+
+                                AdminDestination.MENU -> AdminMenuManagerScreen(
+                                    menuItems = menuItems,
+                                    isSyncingMenu = isSyncingMenu,
+                                    onSaveItem = viewModel::saveMenuItem,
+                                    onDeleteItem = viewModel::deleteMenuItem,
+                                    onPushToSheets = viewModel::pushMenuToGoogleSheets,
+                                    onPullFromSheets = viewModel::pullMenuFromGoogleSheets,
+                                    onResetDefault = viewModel::resetMenuToOfficialPaperCatalog
                                 )
 
                                 AdminDestination.EXPENSES -> ExpenseScreen(

@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,6 +32,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AddCircleOutline
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Discount
 import androidx.compose.material.icons.rounded.LocationOn
@@ -37,6 +40,7 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.TableRestaurant
 import androidx.compose.material3.Button
@@ -44,6 +48,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -57,11 +62,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -71,11 +74,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.model.CartItem
-import com.example.model.DefaultMenuCatalog
+import com.example.model.MenuCategory
 import com.example.model.MenuItem
 import com.example.model.OrderType
 import com.example.model.PaymentMethod
 import com.example.model.PkrFormatter
+import com.example.model.PriceVariant
 import com.example.ui.theme.BrandAmber
 import com.example.ui.theme.BrandAmberBright
 import com.example.ui.theme.BrandAmberContainer
@@ -91,16 +95,20 @@ import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.viewmodel.PosUiState
+import kotlinx.coroutines.launch
 
 @Composable
 fun PosScreen(
     state: PosUiState,
+    menuItems: List<MenuItem>,
     onSelectOrderType: (OrderType) -> Unit,
+    onSelectCategory: (MenuCategory) -> Unit,
+    onSearchQueryChange: (String) -> Unit,
     onTableNumberChange: (String) -> Unit,
     onCustomerNameChange: (String) -> Unit,
     onCustomerPhoneChange: (String) -> Unit,
     onDeliveryAddressChange: (String) -> Unit,
-    onAddMenuItem: (MenuItem) -> Unit,
+    onAddMenuItem: (MenuItem, PriceVariant?) -> Unit,
     onAddCustomItem: (String, Long) -> Unit,
     onIncrementItem: (String) -> Unit,
     onDecrementItem: (String) -> Unit,
@@ -111,12 +119,33 @@ fun PosScreen(
     modifier: Modifier = Modifier
 ) {
     var showCustomItemDialog by remember { mutableStateOf(false) }
+    var variantPickerItem by remember { mutableStateOf<MenuItem?>(null) }
+
     val listState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
 
-    val menuItems = DefaultMenuCatalog.items
-    val qtyByMenuId = remember(state.cartItems) {
-        state.cartItems.associate { it.id to it.quantity }
+    val filteredMenu = remember(menuItems, state.selectedCategory, state.searchQuery) {
+        val q = state.searchQuery.trim().lowercase()
+        menuItems.filter { item ->
+            val catMatch = state.selectedCategory == MenuCategory.ALL || item.category == state.selectedCategory
+            val qMatch = q.isEmpty() ||
+                item.name.lowercase().contains(q) ||
+                item.tag.lowercase().contains(q) ||
+                item.category.label.lowercase().contains(q)
+            if (q.isNotEmpty()) qMatch else catMatch
+        }
+    }
+
+    val qtyByBaseItem = remember(state.cartItems) {
+        val map = mutableMapOf<String, Int>()
+        state.cartItems.forEach { ci ->
+            val baseKey = ci.id.substringBeforeLast("_")
+            map[ci.id] = (map[ci.id] ?: 0) + ci.quantity
+            if (baseKey != ci.id) {
+                map[baseKey] = (map[baseKey] ?: 0) + ci.quantity
+            }
+        }
+        map
     }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -127,7 +156,7 @@ fun PosScreen(
             state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = bottomPadding),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // 1. Order Type Segmented Toggle
             item(key = "order_type_toggle") {
@@ -140,7 +169,7 @@ fun PosScreen(
                 }
             }
 
-            // 2. Table No. / Customer Name & Phone (Optional)
+            // 2. Table No. / Customer Info
             item(key = "customer_info") {
                 Surface(
                     shape = RoundedCornerShape(18.dp),
@@ -207,69 +236,132 @@ fun PosScreen(
                 }
             }
 
-            // 3. Quick-Select Menu Grid + Custom Item Button
-            item(key = "menu_header") {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    SectionLabel(title = "QUICK-SELECT MENU")
-                    Surface(
-                        shape = RoundedCornerShape(999.dp),
-                        color = BrandAmberContainer,
-                        border = BorderStroke(1.dp, BrandAmber.copy(alpha = 0.6f)),
-                        modifier = Modifier
-                            .testTag("add_custom_item_button")
-                            .clip(RoundedCornerShape(999.dp))
-                            .clickable { showCustomItemDialog = true }
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.AddCircleOutline,
-                                contentDescription = "Add custom menu item",
-                                tint = BrandAmberSoft,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = "Custom Item",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = BrandAmberSoft
-                            )
-                        }
-                    }
-                }
-            }
-
-            item(key = "menu_grid") {
-                val rows = menuItems.chunked(gridColumns)
+            // 3. Menu Header + Custom Item Button + Search + Category Filter Chips
+            item(key = "menu_controls") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    rows.forEach { rowItems ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SectionLabel(title = "ENE MENU & DEALS (${filteredMenu.size})")
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = BrandAmberContainer,
+                            border = BorderStroke(1.dp, BrandAmber.copy(alpha = 0.6f)),
+                            modifier = Modifier
+                                .testTag("add_custom_item_button")
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { showCustomItemDialog = true }
                         ) {
-                            rowItems.forEach { item ->
-                                MenuGridCard(
-                                    item = item,
-                                    quantityInCart = qtyByMenuId[item.id] ?: 0,
-                                    onClick = { onAddMenuItem(item) },
-                                    modifier = Modifier.weight(1f)
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AddCircleOutline,
+                                    contentDescription = "Add custom menu item",
+                                    tint = BrandAmberSoft,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = "Custom Item",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = BrandAmberSoft
                                 )
                             }
-                            repeat(gridColumns - rowItems.size) {
-                                Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
+
+                    OutlinedTextField(
+                        value = state.searchQuery,
+                        onValueChange = onSearchQueryChange,
+                        placeholder = { Text("Search Pizza, Burger, Deal, Shawarma...", color = TextMuted) },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.Search, contentDescription = null, tint = BrandAmberSoft, modifier = Modifier.size(18.dp))
+                        },
+                        trailingIcon = {
+                            if (state.searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { onSearchQueryChange("") }) {
+                                    Icon(Icons.Rounded.Close, contentDescription = "Clear search", tint = TextSecondary, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        },
+                        singleLine = true,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = BrandAmberBright,
+                            unfocusedBorderColor = DarkBorder,
+                            focusedContainerColor = DarkSurface,
+                            unfocusedContainerColor = DarkSurface,
+                            focusedTextColor = TextPrimary,
+                            unfocusedTextColor = TextPrimary
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("pos_menu_search")
+                    )
+
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(MenuCategory.entries) { category ->
+                            val isSelected = category == state.selectedCategory
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (isSelected) BrandAmber else DarkSurface,
+                                border = BorderStroke(1.dp, if (isSelected) BrandAmberBright else DarkBorder),
+                                modifier = Modifier
+                                    .height(38.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable { onSelectCategory(category) }
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.padding(horizontal = 13.dp)
+                                ) {
+                                    Text(
+                                        text = category.label,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold
+                                        ),
+                                        color = if (isSelected) Color(0xFF1F1202) else TextSecondary
+                                    )
+                                }
                             }
                         }
                     }
                 }
             }
 
-            // 4. Cart Summary & Checkout Card
+            // 4. Quick-Select Menu Grid
+            val rows = filteredMenu.chunked(gridColumns)
+            items(rows.size, key = { idx -> "pos_row_$idx" }) { rowIdx ->
+                val rowItems = rows[rowIdx]
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    rowItems.forEach { item ->
+                        MenuGridCard(
+                            item = item,
+                            quantityInCart = qtyByBaseItem[item.id] ?: 0,
+                            onClick = {
+                                if (item.variants.size > 1) {
+                                    variantPickerItem = item
+                                } else {
+                                    onAddMenuItem(item, item.variants.firstOrNull())
+                                }
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    repeat(gridColumns - rowItems.size) {
+                        Spacer(modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+
+            // 5. Cart Summary & Checkout Card
             item(key = "cart_checkout_card") {
                 CartAndCheckoutCard(
                     state = state,
@@ -312,7 +404,8 @@ fun PosScreen(
                             .clip(RoundedCornerShape(10.dp))
                             .clickable {
                                 coroutineScope.launch {
-                                    listState.animateScrollToItem(4)
+                                    val lastIndex = listState.layoutInfo.totalItemsCount - 1
+                                    if (lastIndex >= 0) listState.animateScrollToItem(lastIndex)
                                 }
                             }
                             .padding(vertical = 2.dp, horizontal = 4.dp)
@@ -374,6 +467,79 @@ fun PosScreen(
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold)
                             )
                         }
+                    }
+                }
+            }
+        }
+    }
+
+    // Size Picker Dialog for Pizzas / Pastas / Fries / Cheese Sticks
+    variantPickerItem?.let { item ->
+        Dialog(onDismissRequest = { variantPickerItem = null }) {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = DarkSurface,
+                border = BorderStroke(1.dp, DarkBorder)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "Select Size — ${item.name}",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = TextPrimary
+                    )
+                    if (item.description.isNotBlank()) {
+                        Text(item.description, style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+                    }
+                    item.variants.forEach { variant ->
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = DarkSlateBg,
+                            border = BorderStroke(1.dp, BrandAmber.copy(alpha = 0.55f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(54.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable {
+                                    onAddMenuItem(item, variant)
+                                    variantPickerItem = null
+                                }
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = 16.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = variant.label,
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = TextPrimary
+                                )
+                                Text(
+                                    text = PkrFormatter.formatPkr(variant.pricePkr),
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontFamily = JetBrainsMono,
+                                        fontWeight = FontWeight.ExtraBold
+                                    ),
+                                    color = BrandAmberBright
+                                )
+                            }
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = { variantPickerItem = null },
+                        border = BorderStroke(1.dp, DarkBorder),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(46.dp)
+                    ) {
+                        Text("Cancel", color = TextSecondary)
                     }
                 }
             }
@@ -521,78 +687,75 @@ private fun MenuGridCard(
             .clip(RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
     ) {
-        Box(modifier = Modifier.padding(12.dp)) {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.Top
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(item.accentColor.copy(alpha = 0.16f)),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(item.accentColor.copy(alpha = 0.16f)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = item.icon,
-                            contentDescription = item.name,
-                            tint = item.accentColor,
-                            modifier = Modifier.size(22.dp)
+                    Icon(
+                        imageVector = item.icon,
+                        contentDescription = item.name,
+                        tint = item.accentColor,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                if (isInCart) {
+                    Surface(shape = CircleShape, color = BrandAmberBright) {
+                        Text(
+                            text = "x$quantityInCart",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = JetBrainsMono,
+                                fontWeight = FontWeight.ExtraBold
+                            ),
+                            color = Color(0xFF1F1202),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
                         )
                     }
-
-                    if (isInCart) {
-                        Surface(
-                            shape = CircleShape,
-                            color = BrandAmberBright
-                        ) {
-                            Text(
-                                text = "x$quantityInCart",
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontFamily = JetBrainsMono,
-                                    fontWeight = FontWeight.ExtraBold
-                                ),
-                                color = Color(0xFF1F1202),
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
-                    } else {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = DarkSurfaceElevated
-                        ) {
-                            Text(
-                                text = item.tag,
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                color = TextSecondary,
-                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                            )
-                        }
+                } else {
+                    Surface(shape = RoundedCornerShape(8.dp), color = DarkSurfaceElevated) {
+                        Text(
+                            text = if (item.variants.size > 1) "${item.variants.size} Sizes" else item.tag,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                            color = TextSecondary,
+                            maxLines = 1,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                        )
                     }
                 }
+            }
 
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = item.name,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = TextPrimary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = PkrFormatter.formatPkr(item.pricePkr),
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontFamily = JetBrainsMono,
-                            fontWeight = FontWeight.Bold
-                        ),
-                        color = BrandAmberSoft
-                    )
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = item.name,
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                    color = TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = item.displayPriceRange,
+                    style = MaterialTheme.typography.labelLarge.copy(
+                        fontFamily = JetBrainsMono,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.5.sp
+                    ),
+                    color = BrandAmberSoft,
+                    maxLines = 1
+                )
             }
         }
     }
@@ -619,7 +782,6 @@ private fun CartAndCheckoutCard(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Cart Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -629,22 +791,10 @@ private fun CartAndCheckoutCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.ShoppingBag,
-                        contentDescription = null,
-                        tint = BrandAmberSoft,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Text(
-                        text = "Order Summary",
-                        style = MaterialTheme.typography.titleLarge,
-                        color = TextPrimary
-                    )
+                    Icon(Icons.Rounded.ShoppingBag, contentDescription = null, tint = BrandAmberSoft, modifier = Modifier.size(20.dp))
+                    Text("Order Summary", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
                     if (state.totalItemCount > 0) {
-                        Surface(
-                            shape = CircleShape,
-                            color = BrandAmberContainer
-                        ) {
+                        Surface(shape = CircleShape, color = BrandAmberContainer) {
                             Text(
                                 text = "${state.totalItemCount} items",
                                 style = MaterialTheme.typography.labelSmall,
@@ -656,16 +806,8 @@ private fun CartAndCheckoutCard(
                 }
 
                 if (state.cartItems.isNotEmpty()) {
-                    TextButton(
-                        onClick = onClearCart,
-                        modifier = Modifier.testTag("clear_cart_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = "Clear cart",
-                            tint = CoralExpense,
-                            modifier = Modifier.size(16.dp)
-                        )
+                    TextButton(onClick = onClearCart, modifier = Modifier.testTag("clear_cart_button")) {
+                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Clear cart", tint = CoralExpense, modifier = Modifier.size(16.dp))
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Clear", color = CoralExpense, style = MaterialTheme.typography.labelMedium)
                     }
@@ -685,20 +827,11 @@ private fun CartAndCheckoutCard(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text(
-                            text = "Tap items above to start an order",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = TextSecondary
-                        )
-                        Text(
-                            text = "Or use '+ Custom Item' for special kitchen orders",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = TextMuted
-                        )
+                        Text("Tap items above to start an order", style = MaterialTheme.typography.titleSmall, color = TextSecondary)
+                        Text("Or use '+ Custom Item' for special kitchen orders", style = MaterialTheme.typography.bodySmall, color = TextMuted)
                     }
                 }
             } else {
-                // Cart Items List
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     state.cartItems.forEach { cartItem ->
                         CartLineItemRow(
@@ -711,26 +844,16 @@ private fun CartAndCheckoutCard(
 
                 HorizontalDivider(color = DarkBorder.copy(alpha = 0.7f))
 
-                // Discount (PKR) Input
                 OutlinedTextField(
                     value = state.discountInput,
                     onValueChange = onDiscountChange,
                     label = { Text("Discount (PKR)") },
                     placeholder = { Text("0", color = TextMuted) },
                     leadingIcon = {
-                        Icon(
-                            imageVector = Icons.Rounded.Discount,
-                            contentDescription = null,
-                            tint = BrandAmberSoft,
-                            modifier = Modifier.size(18.dp)
-                        )
+                        Icon(Icons.Rounded.Discount, contentDescription = null, tint = BrandAmberSoft, modifier = Modifier.size(18.dp))
                     },
                     prefix = {
-                        Text(
-                            text = "PKR ",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = JetBrainsMono),
-                            color = TextSecondary
-                        )
+                        Text("PKR ", style = MaterialTheme.typography.bodyMedium.copy(fontFamily = JetBrainsMono), color = TextSecondary)
                     },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -750,7 +873,6 @@ private fun CartAndCheckoutCard(
                         .testTag("discount_pkr_input")
                 )
 
-                // Payment Method Selector
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     SectionLabel(title = "PAYMENT METHOD")
                     Row(
@@ -800,14 +922,9 @@ private fun CartAndCheckoutCard(
                             }
                         }
                     }
-                    Text(
-                        text = "Selected: ${state.paymentMethod.label}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = TextSecondary
-                    )
+                    Text("Selected: ${state.paymentMethod.label}", style = MaterialTheme.typography.bodySmall, color = TextSecondary)
                 }
 
-                // Totals Breakdown Box
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = DarkSlateBg,
@@ -819,10 +936,7 @@ private fun CartAndCheckoutCard(
                             .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("Subtotal", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                             Text(
                                 text = PkrFormatter.formatPkr(state.subtotalPkr),
@@ -831,10 +945,7 @@ private fun CartAndCheckoutCard(
                             )
                         }
                         AnimatedVisibility(visible = state.appliedDiscountPkr > 0L) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
+                            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                                 Text("Discount", style = MaterialTheme.typography.bodyMedium, color = EmeraldSale)
                                 Text(
                                     text = "- ${PkrFormatter.formatPkr(state.appliedDiscountPkr)}",
@@ -843,20 +954,13 @@ private fun CartAndCheckoutCard(
                                 )
                             }
                         }
-                        HorizontalDivider(
-                            color = DarkBorder.copy(alpha = 0.6f),
-                            modifier = Modifier.padding(vertical = 4.dp)
-                        )
+                        HorizontalDivider(color = DarkBorder.copy(alpha = 0.6f), modifier = Modifier.padding(vertical = 4.dp))
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "Grand Total",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                color = TextPrimary
-                            )
+                            Text("Grand Total", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = TextPrimary)
                             Text(
                                 text = PkrFormatter.formatPkr(state.grandTotalPkr),
                                 style = MaterialTheme.typography.headlineSmall.copy(
@@ -871,7 +975,6 @@ private fun CartAndCheckoutCard(
                 }
             }
 
-            // Primary Submit CTA
             Button(
                 onClick = onSubmitOrder,
                 enabled = state.cartItems.isNotEmpty() && !state.isSubmitting,
@@ -888,29 +991,15 @@ private fun CartAndCheckoutCard(
                     .testTag("save_print_receipt_button")
             ) {
                 if (state.isSubmitting) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(22.dp),
-                        strokeWidth = 2.5.dp,
-                        color = Color(0xFF1F1202)
-                    )
+                    CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.5.dp, color = Color(0xFF1F1202))
                     Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = "Saving to Google Sheets...",
-                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold)
-                    )
+                    Text("Saving to Google Sheets...", style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold))
                 } else {
-                    Icon(
-                        imageVector = Icons.Rounded.ReceiptLong,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp)
-                    )
+                    Icon(Icons.Rounded.ReceiptLong, contentDescription = null, modifier = Modifier.size(20.dp))
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Confirm Order & Print/Share Receipt",
-                        style = MaterialTheme.typography.labelLarge.copy(
-                            fontWeight = FontWeight.ExtraBold,
-                            fontSize = 15.sp
-                        )
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
                     )
                 }
             }
@@ -966,21 +1055,13 @@ private fun CartLineItemRow(
                         .clickable(onClick = onDecrement)
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Icon(
-                            imageVector = Icons.Rounded.Remove,
-                            contentDescription = "Decrease quantity of ${item.name}",
-                            tint = TextPrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        Icon(Icons.Rounded.Remove, contentDescription = "Decrease quantity of ${item.name}", tint = TextPrimary, modifier = Modifier.size(20.dp))
                     }
                 }
 
                 Text(
                     text = "${item.quantity}",
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontFamily = JetBrainsMono,
-                        fontWeight = FontWeight.Bold
-                    ),
+                    style = MaterialTheme.typography.titleMedium.copy(fontFamily = JetBrainsMono, fontWeight = FontWeight.Bold),
                     color = TextPrimary,
                     modifier = Modifier.padding(horizontal = 4.dp)
                 )
@@ -995,12 +1076,7 @@ private fun CartLineItemRow(
                         .clickable(onClick = onIncrement)
                 ) {
                     Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
-                        Icon(
-                            imageVector = Icons.Rounded.Add,
-                            contentDescription = "Increase quantity of ${item.name}",
-                            tint = Color(0xFF1F1202),
-                            modifier = Modifier.size(20.dp)
-                        )
+                        Icon(Icons.Rounded.Add, contentDescription = "Increase quantity of ${item.name}", tint = Color(0xFF1F1202), modifier = Modifier.size(20.dp))
                     }
                 }
             }
@@ -1028,17 +1104,13 @@ private fun AddCustomItemDialog(
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Text(
-                    text = "Add Custom Menu Item",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = TextPrimary
-                )
+                Text("Add Custom Order Item", style = MaterialTheme.typography.titleLarge, color = TextPrimary)
 
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("Item Name") },
-                    placeholder = { Text("e.g., Special Platter / Raita", color = TextMuted) },
+                    placeholder = { Text("e.g., Extra Cheese / Custom Platter", color = TextMuted) },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -1060,11 +1132,7 @@ private fun AddCustomItemDialog(
                     label = { Text("Price (PKR)") },
                     placeholder = { Text("e.g., 750", color = TextMuted) },
                     prefix = {
-                        Text(
-                            text = "PKR ",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontFamily = JetBrainsMono),
-                            color = TextSecondary
-                        )
+                        Text("PKR ", style = MaterialTheme.typography.bodyMedium.copy(fontFamily = JetBrainsMono), color = TextSecondary)
                     },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
@@ -1101,10 +1169,7 @@ private fun AddCustomItemDialog(
                             onConfirm(name, price)
                         },
                         enabled = name.isNotBlank() && (priceInput.toLongOrNull() ?: 0L) > 0L,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = BrandAmber,
-                            contentColor = Color(0xFF1F1202)
-                        ),
+                        colors = ButtonDefaults.buttonColors(containerColor = BrandAmber, contentColor = Color(0xFF1F1202)),
                         modifier = Modifier
                             .weight(1f)
                             .height(48.dp)

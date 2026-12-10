@@ -13,8 +13,8 @@ import com.example.model.AppRole
 import com.example.model.CartItem
 import com.example.model.CustomerProfile
 import com.example.model.DateFilterOption
+import com.example.model.DefaultMenuCatalog
 import com.example.model.ExpenseCategory
-import com.example.model.HotDeal
 import com.example.model.LedgerFilterTab
 import com.example.model.LedgerRecord
 import com.example.model.MenuCategory
@@ -23,6 +23,7 @@ import com.example.model.OrderType
 import com.example.model.PaidFrom
 import com.example.model.PaymentMethod
 import com.example.model.PkrFormatter
+import com.example.model.PriceVariant
 import com.example.model.ReceiptData
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,6 +56,7 @@ data class AuthUiState(
 
 data class CustomerOrderUiState(
     val selectedCategory: MenuCategory = MenuCategory.ALL,
+    val searchQuery: String = "",
     val cartItems: List<CartItem> = emptyList(),
     val orderType: OrderType = OrderType.DELIVERY,
     val deliveryAddress: String = "",
@@ -71,6 +73,8 @@ data class PosUiState(
     val customerName: String = "",
     val customerPhone: String = "",
     val deliveryAddress: String = "",
+    val selectedCategory: MenuCategory = MenuCategory.ALL,
+    val searchQuery: String = "",
     val cartItems: List<CartItem> = emptyList(),
     val discountInput: String = "",
     val paymentMethod: PaymentMethod = PaymentMethod.CASH,
@@ -132,8 +136,11 @@ data class DashboardUiState(
 
 class PosViewModel(application: Application) : AndroidViewModel(application) {
 
+    private val db = AppDatabase.getInstance(application)
+
     private val repository: PosRepository = PosRepository(
-        dao = AppDatabase.getInstance(application).transactionDao(),
+        dao = db.transactionDao(),
+        menuDao = db.menuDao(),
         sheetsApi = GoogleSheetsApi(),
         settingsStore = SettingsStore(application)
     )
@@ -149,6 +156,15 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         started = SharingStarted.WhileSubscribed(5000),
         initialValue = null
     )
+
+    val menuItems: StateFlow<List<MenuItem>> = repository.menuItemsFlow.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5000),
+        initialValue = DefaultMenuCatalog.items
+    )
+
+    private val _isSyncingMenu = MutableStateFlow(false)
+    val isSyncingMenu: StateFlow<Boolean> = _isSyncingMenu.asStateFlow()
 
     private val _authState = MutableStateFlow(AuthUiState())
     val authState: StateFlow<AuthUiState> = _authState.asStateFlow()
@@ -248,6 +264,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         viewModelScope.launch {
+            repository.seedMenuIfEmpty()
             val url = repository.activeApiUrlFlow.first()
             val role = repository.appRoleFlow.first()
             if (role == AppRole.ADMIN && repository.isUrlConfigured(url)) {
@@ -257,6 +274,82 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun isApiConfigured(url: String): Boolean = repository.isUrlConfigured(url)
+
+    // --- Admin Menu & Deals CRUD + 2-Way Sheet Sync ---
+
+    fun saveMenuItem(
+        existingId: String?,
+        name: String,
+        pricePkr: Long,
+        category: MenuCategory,
+        tag: String,
+        description: String,
+        variantsSpec: String,
+        isDeal: Boolean
+    ) {
+        val cleanName = name.trim()
+        val parsedVariants = MenuItem.parseVariantsSpec(variantsSpec)
+        val effectivePrice = if (pricePkr > 0L) pricePkr else parsedVariants.firstOrNull()?.pricePkr ?: 0L
+        if (cleanName.isBlank() || effectivePrice <= 0L) {
+            emitToast("Enter a valid item name and PKR price", isError = true)
+            return
+        }
+
+        val effectiveCategory = if (isDeal) MenuCategory.DEALS else category
+        val itemId = existingId?.takeIf { it.isNotBlank() }
+            ?: "item_${UUID.randomUUID().toString().take(8)}"
+
+        val newItem = MenuItem(
+            id = itemId,
+            name = cleanName,
+            pricePkr = effectivePrice,
+            tag = tag.trim().ifBlank { effectiveCategory.label },
+            category = effectiveCategory,
+            description = description.trim(),
+            variantsSpec = variantsSpec.trim(),
+            isDeal = isDeal || effectiveCategory == MenuCategory.DEALS,
+            sortOrder = if (isDeal || effectiveCategory == MenuCategory.DEALS) 15 else 150
+        )
+
+        viewModelScope.launch {
+            val outcome = repository.upsertMenuItem(newItem)
+            emitToast(outcome.message, isError = outcome.isError)
+        }
+    }
+
+    fun deleteMenuItem(item: MenuItem) {
+        viewModelScope.launch {
+            val outcome = repository.deleteMenuItem(item)
+            emitToast(outcome.message, isError = outcome.isError)
+        }
+    }
+
+    fun resetMenuToOfficialPaperCatalog() {
+        viewModelScope.launch {
+            val outcome = repository.resetMenuToOfficialPaperCatalog()
+            emitToast(outcome.message, isError = outcome.isError)
+        }
+    }
+
+    fun pushMenuToGoogleSheets() {
+        if (_isSyncingMenu.value) return
+        viewModelScope.launch {
+            _isSyncingMenu.value = true
+            val outcome = repository.pushFullMenuToGoogleSheets()
+            _isSyncingMenu.value = false
+            emitToast(outcome.message, isError = outcome.isError)
+        }
+    }
+
+    fun pullMenuFromGoogleSheets() {
+        if (_isSyncingMenu.value) return
+        viewModelScope.launch {
+            _isSyncingMenu.value = true
+            val outcome = repository.pullMenuFromGoogleSheets()
+            _isSyncingMenu.value = false
+            emitToast(outcome.message, isError = outcome.isError)
+        }
+    }
 
     // --- Authentication & Role Switching ---
 
@@ -294,7 +387,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         if (phone.isNotBlank() && phoneDigits.length < 10) {
-            _authState.update { it.copy(validationError = "Enter a valid contact number (e.g. 0300-1234567)") }
+            _authState.update { it.copy(validationError = "Enter a valid contact number (e.g. 0304-0231684)") }
             return
         }
 
@@ -369,44 +462,34 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         _customerOrderState.update { it.copy(selectedCategory = category) }
     }
 
-    fun addDealToCustomerCart(deal: HotDeal) {
+    fun updateCustomerSearchQuery(query: String) {
+        _customerOrderState.update { it.copy(searchQuery = query) }
+    }
+
+    fun addMenuItemToCustomerCart(item: MenuItem, variant: PriceVariant? = null) {
+        val cartId = if (variant != null) "${item.id}_${variant.label}" else item.id
+        val cartName = if (variant != null) "${item.name} (${variant.label})" else item.name
+        val unitPrice = variant?.pricePkr ?: item.pricePkr
+
         _customerOrderState.update { state ->
-            val existing = state.cartItems.find { it.id == deal.id }
+            val existing = state.cartItems.find { it.id == cartId }
             val updated = if (existing != null) {
                 state.cartItems.map {
-                    if (it.id == deal.id) it.copy(quantity = it.quantity + 1) else it
+                    if (it.id == cartId) it.copy(quantity = it.quantity + 1) else it
                 }
             } else {
                 state.cartItems + CartItem(
-                    id = deal.id,
-                    name = deal.title,
-                    unitPricePkr = deal.dealPricePkr,
+                    id = cartId,
+                    name = cartName,
+                    unitPricePkr = unitPrice,
                     quantity = 1,
                     isCustom = false
                 )
             }
             state.copy(cartItems = updated)
         }
-        emitToast("Added ${deal.title} to your cart")
-    }
-
-    fun addMenuItemToCustomerCart(item: MenuItem) {
-        _customerOrderState.update { state ->
-            val existing = state.cartItems.find { it.id == item.id }
-            val updated = if (existing != null) {
-                state.cartItems.map {
-                    if (it.id == item.id) it.copy(quantity = it.quantity + 1) else it
-                }
-            } else {
-                state.cartItems + CartItem(
-                    id = item.id,
-                    name = item.name,
-                    unitPricePkr = item.pricePkr,
-                    quantity = 1,
-                    isCustom = false
-                )
-            }
-            state.copy(cartItems = updated)
+        if (item.isDeal || variant != null) {
+            emitToast("Added $cartName (${PkrFormatter.formatPkr(unitPrice)})")
         }
     }
 
@@ -530,6 +613,14 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         _posState.update { it.copy(orderType = type) }
     }
 
+    fun selectPosCategory(category: MenuCategory) {
+        _posState.update { it.copy(selectedCategory = category) }
+    }
+
+    fun updatePosSearchQuery(query: String) {
+        _posState.update { it.copy(searchQuery = query) }
+    }
+
     fun updateTableNumber(value: String) {
         _posState.update { it.copy(tableNumber = value) }
     }
@@ -546,18 +637,22 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         _posState.update { it.copy(deliveryAddress = value) }
     }
 
-    fun addMenuItem(item: MenuItem) {
+    fun addMenuItem(item: MenuItem, variant: PriceVariant? = null) {
+        val cartId = if (variant != null) "${item.id}_${variant.label}" else item.id
+        val cartName = if (variant != null) "${item.name} (${variant.label})" else item.name
+        val unitPrice = variant?.pricePkr ?: item.pricePkr
+
         _posState.update { state ->
-            val existing = state.cartItems.find { it.id == item.id }
+            val existing = state.cartItems.find { it.id == cartId }
             val updatedCart = if (existing != null) {
                 state.cartItems.map {
-                    if (it.id == item.id) it.copy(quantity = it.quantity + 1) else it
+                    if (it.id == cartId) it.copy(quantity = it.quantity + 1) else it
                 }
             } else {
                 state.cartItems + CartItem(
-                    id = item.id,
-                    name = item.name,
-                    unitPricePkr = item.pricePkr,
+                    id = cartId,
+                    name = cartName,
+                    unitPricePkr = unitPrice,
                     quantity = 1,
                     isCustom = false
                 )
@@ -860,7 +955,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
     fun resetApiUrl() {
         viewModelScope.launch {
             repository.resetApiUrl()
-            emitToast("Restored code constant API_URL")
+            emitToast("Restored built-in API_URL")
         }
     }
 

@@ -1,10 +1,14 @@
 package com.example.data
 
+import com.example.data.local.MenuDao
 import com.example.data.local.TransactionDao
 import com.example.data.local.toEntity
+import com.example.data.local.toMenuEntity
 import com.example.model.AppRole
 import com.example.model.CustomerProfile
+import com.example.model.DefaultMenuCatalog
 import com.example.model.LedgerRecord
+import com.example.model.MenuItem
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -30,8 +34,15 @@ data class AuthOutcome(
     val isError: Boolean
 )
 
+data class MenuOpOutcome(
+    val syncedToSheets: Boolean,
+    val message: String,
+    val isError: Boolean = false
+)
+
 class PosRepository(
     private val dao: TransactionDao,
+    private val menuDao: MenuDao,
     private val sheetsApi: GoogleSheetsApi,
     private val settingsStore: SettingsStore
 ) {
@@ -40,12 +51,92 @@ class PosRepository(
         list.map { it.toLedgerRecord() }
     }
 
+    val menuItemsFlow: Flow<List<MenuItem>> = menuDao.observeAllMenu().map { list ->
+        list.map { it.toMenuItem() }
+    }
+
     val activeApiUrlFlow: Flow<String> = settingsStore.activeApiUrlFlow
     val customerProfileFlow: Flow<CustomerProfile?> = settingsStore.customerProfileFlow
     val appRoleFlow: Flow<AppRole> = settingsStore.appRoleFlow
     val adminPinFlow: Flow<String> = settingsStore.adminPinFlow
 
     fun isUrlConfigured(url: String): Boolean = sheetsApi.isValidConfiguredUrl(url)
+
+    suspend fun seedMenuIfEmpty() {
+        if (menuDao.getCount() == 0) {
+            menuDao.upsertAll(DefaultMenuCatalog.items.map { it.toMenuEntity() })
+        }
+    }
+
+    suspend fun upsertMenuItem(item: MenuItem): MenuOpOutcome {
+        menuDao.upsert(item.toMenuEntity())
+        val activeUrl = activeApiUrlFlow.first()
+        if (!sheetsApi.isValidConfiguredUrl(activeUrl)) {
+            return MenuOpOutcome(false, "Saved \"${item.name}\" locally.")
+        }
+        val res = sheetsApi.upsertMenuItemInSheets(activeUrl, item)
+        return if (res.isSuccess) {
+            MenuOpOutcome(true, "Saved \"${item.name}\" & synced to Menu sheet!")
+        } else {
+            MenuOpOutcome(false, "Saved \"${item.name}\" locally (Menu sheet sync pending).")
+        }
+    }
+
+    suspend fun deleteMenuItem(item: MenuItem): MenuOpOutcome {
+        menuDao.deleteById(item.id)
+        val activeUrl = activeApiUrlFlow.first()
+        if (!sheetsApi.isValidConfiguredUrl(activeUrl)) {
+            return MenuOpOutcome(false, "Deleted \"${item.name}\" locally.")
+        }
+        val res = sheetsApi.deleteMenuItemInSheets(activeUrl, item.id)
+        return if (res.isSuccess) {
+            MenuOpOutcome(true, "Deleted \"${item.name}\" & removed from Menu sheet.")
+        } else {
+            MenuOpOutcome(false, "Deleted \"${item.name}\" locally.")
+        }
+    }
+
+    suspend fun resetMenuToOfficialPaperCatalog(): MenuOpOutcome {
+        menuDao.replaceAllMenu(DefaultMenuCatalog.items.map { it.toMenuEntity() })
+        return MenuOpOutcome(false, "Restored official ENE paper menu (${DefaultMenuCatalog.items.size} items).")
+    }
+
+    suspend fun pushFullMenuToGoogleSheets(): MenuOpOutcome {
+        val activeUrl = activeApiUrlFlow.first()
+        if (!sheetsApi.isValidConfiguredUrl(activeUrl)) {
+            return MenuOpOutcome(false, "Configure Google Sheets API URL first.", isError = true)
+        }
+        val current = menuDao.getAllSnapshot().map { it.toMenuItem() }
+        val res = sheetsApi.pushFullMenuToSheets(activeUrl, current)
+        return if (res.isSuccess) {
+            MenuOpOutcome(true, "Uploaded ${current.size} menu items & deals to \"Menu\" sheet!")
+        } else {
+            MenuOpOutcome(false, "Menu upload failed: ${res.exceptionOrNull()?.message}", isError = true)
+        }
+    }
+
+    suspend fun pullMenuFromGoogleSheets(): MenuOpOutcome {
+        val activeUrl = activeApiUrlFlow.first()
+        if (!sheetsApi.isValidConfiguredUrl(activeUrl)) {
+            return MenuOpOutcome(false, "Configure Google Sheets API URL first.", isError = true)
+        }
+        val res = sheetsApi.fetchMenuFromSheets(activeUrl)
+        return if (res.isSuccess) {
+            val remote = res.getOrDefault(emptyList())
+            if (remote.isEmpty()) {
+                MenuOpOutcome(
+                    false,
+                    "No items found in \"Menu\" sheet yet. Tap 'Upload Menu to Sheet' first!",
+                    isError = false
+                )
+            } else {
+                menuDao.replaceAllMenu(remote.map { it.toMenuEntity() })
+                MenuOpOutcome(true, "Synced ${remote.size} live items & prices from \"Menu\" sheet!")
+            }
+        } else {
+            MenuOpOutcome(false, "Could not load Menu sheet: ${res.exceptionOrNull()?.message}", isError = true)
+        }
+    }
 
     suspend fun updateApiUrl(url: String) {
         settingsStore.saveApiUrl(url)
@@ -83,7 +174,7 @@ class PosRepository(
             AuthOutcome(
                 profile = profile,
                 syncedToUsersSheet = true,
-                message = "Welcome, ${profile.name}! Registered to Eat & Earn Users.",
+                message = "Welcome, ${profile.name}! Registered in Eat & Earn Users.",
                 isError = false
             )
         } else {

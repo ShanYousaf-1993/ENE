@@ -10,6 +10,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,8 +52,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.R
+import com.example.model.BrandInfo
 import com.example.model.PkrFormatter
 import com.example.model.ReceiptData
 import com.example.ui.theme.BrandAmber
@@ -160,10 +166,20 @@ fun ThermalReceiptModal(
                         .background(ThermalPaper)
                         .padding(horizontal = 20.dp, vertical = 16.dp)
                 ) {
-                    // Header Brand Stamp
+                    // Official ENE Eat N Earn Logo Stamp
+                    Image(
+                        painter = painterResource(id = R.drawable.img_ene_official_logo),
+                        contentDescription = "ENE Eat N Earn Logo",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .height(64.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                    )
+                    Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "ENE • EAT & EARN",
-                        style = MaterialTheme.typography.titleLarge.copy(
+                        text = "ENE • EAT N EARN",
+                        style = MaterialTheme.typography.titleMedium.copy(
                             fontFamily = JetBrainsMono,
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = 1.sp
@@ -173,9 +189,20 @@ fun ThermalReceiptModal(
                         modifier = Modifier.fillMaxWidth()
                     )
                     Text(
-                        text = "Faisalabad, Pakistan",
+                        text = "\"${BrandInfo.TAGLINE}\"",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = JetBrainsMono,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = ThermalInk,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        text = "${BrandInfo.ADDRESS}\nHome Delivery / WhatsApp: ${BrandInfo.PHONE}",
                         style = MaterialTheme.typography.bodySmall.copy(
-                            fontFamily = JetBrainsMono
+                            fontFamily = JetBrainsMono,
+                            fontSize = 10.5.sp
                         ),
                         color = ThermalMuted,
                         textAlign = TextAlign.Center,
@@ -308,7 +335,7 @@ fun ThermalReceiptModal(
                     DashedReceiptDivider()
 
                     Text(
-                        text = "Thank you for dining with Eat & Earn!\nTaste the best of Faisalabad.",
+                        text = "${BrandInfo.QUALITY_SLOGAN}\n${BrandInfo.FOOTER_SLOGAN}",
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontFamily = JetBrainsMono,
                             fontSize = 11.sp
@@ -478,8 +505,10 @@ private fun ZigZagEdge(isTop: Boolean) {
 
 private fun formatReceiptPlainText(receipt: ReceiptData): String {
     return buildString {
-        appendLine("*EAT & EARN (ENE)*")
-        appendLine("_Faisalabad, Pakistan_")
+        appendLine("*ENE • EAT N EARN*")
+        appendLine("_${BrandInfo.TAGLINE}_")
+        appendLine("${BrandInfo.ADDRESS}")
+        appendLine("Home Delivery / WhatsApp: ${BrandInfo.PHONE}")
         appendLine("------------------------------")
         appendLine("Order ID: #${receipt.orderId}")
         appendLine("Date: ${PkrFormatter.formatDateTime(receipt.timestampMillis)}")
@@ -504,7 +533,7 @@ private fun formatReceiptPlainText(receipt: ReceiptData): String {
         }
         appendLine("*Grand Total: ${PkrFormatter.formatPkr(receipt.grandTotalPkr)}*")
         appendLine("------------------------------")
-        append("Thank you for ordering from Eat & Earn!")
+        append("${BrandInfo.QUALITY_SLOGAN} — ${BrandInfo.FOOTER_SLOGAN}")
     }
 }
 
@@ -555,8 +584,10 @@ private fun printThermalReceipt(context: Context, receipt: ReceiptData) {
               </style>
             </head>
             <body>
-              <h2>ENE • EAT &amp; EARN</h2>
-              <p>Faisalabad, Pakistan</p>
+              <h2>ENE • EAT N EARN</h2>
+              <p><strong>Where Cravings Come True</strong></p>
+              <p>Main Samundri Road, Hari Singh Pul, Faisalabad</p>
+              <p>Home Delivery / WhatsApp: 0304-0231684</p>
               <hr/>
               <table>
                 <tr><td>Order ID:</td><td style="text-align:right;">#${escapeHtml(receipt.orderId)}</td></tr>
@@ -574,7 +605,7 @@ private fun printThermalReceipt(context: Context, receipt: ReceiptData) {
                 <tr class="total"><td>GRAND TOTAL</td><td style="text-align:right;">${escapeHtml(PkrFormatter.formatPkr(receipt.grandTotalPkr))}</td></tr>
               </table>
               <hr/>
-              <p>Thank you for dining with Eat &amp; Earn!</p>
+              <p>Quality is our Priority • A Slice of Happiness in Every Bite!</p>
             </body>
             </html>
         """.trimIndent()

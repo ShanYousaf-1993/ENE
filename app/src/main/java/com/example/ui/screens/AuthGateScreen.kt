@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import com.example.R
+import com.example.model.BrandInfo
 import com.example.ui.theme.BrandAmber
 import com.example.ui.theme.BrandAmberBright
 import com.example.ui.theme.BrandAmberContainer
@@ -102,126 +103,113 @@ fun AuthGateScreen(
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(18.dp)
         ) {
-            // Culinary Hero Header
-            Box(
+            // Official ENE Eat N Earn Hero Brand Header (Direct from User's Official Artwork)
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(250.dp)
+                    .background(Color(0xFF08090C))
+                    .statusBarsPadding()
             ) {
                 Image(
-                    painter = painterResource(id = R.drawable.img_ene_deals_hero_1796823972398),
-                    contentDescription = "Eat & Earn Fresh Food Deals",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-                Box(
+                    painter = painterResource(id = R.drawable.img_ene_official_banner),
+                    contentDescription = "ENE Eat N Earn - Where Cravings Come True",
+                    contentScale = ContentScale.FillWidth,
                     modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                colors = listOf(
-                                    DarkSlateDeep.copy(alpha = 0.55f),
-                                    DarkSlateDeep.copy(alpha = 0.35f),
-                                    DarkSlateDeep
-                                )
-                            )
-                        )
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
                 )
 
                 Column(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .statusBarsPadding()
+                        .fillMaxWidth()
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(
+                                    Color(0xFF08090C),
+                                    DarkSlateDeep
+                                )
+                            )
+                        )
                         .padding(horizontal = 20.dp, vertical = 14.dp),
-                    verticalArrangement = Arrangement.SpaceBetween
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(RoundedCornerShape(13.dp))
-                                    .background(
-                                        Brush.linearGradient(
-                                            colors = listOf(BrandAmberBright, BrandAmber)
-                                        )
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = "ENE",
-                                    style = MaterialTheme.typography.labelLarge.copy(
-                                        fontFamily = JetBrainsMono,
-                                        fontWeight = FontWeight.ExtraBold
-                                    ),
-                                    color = Color(0xFF1A1002)
-                                )
-                            }
-                            Column {
-                                Text(
-                                    text = "Eat & Earn",
-                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                                    color = TextPrimary
-                                )
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.LocationOn,
-                                        contentDescription = null,
-                                        tint = BrandAmberSoft,
-                                        modifier = Modifier.size(13.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(3.dp))
-                                    Text(
-                                        text = "Faisalabad, Pakistan",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = TextPrimary.copy(alpha = 0.85f)
-                                    )
-                                }
-                            }
-                        }
-
                         Surface(
                             shape = RoundedCornerShape(999.dp),
-                            color = DarkSurface.copy(alpha = 0.85f),
-                            border = BorderStroke(1.dp, DarkBorder)
+                            color = BrandAmberContainer,
+                            border = BorderStroke(1.dp, BrandAmber.copy(alpha = 0.75f))
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Rounded.LocalFireDepartment,
                                     contentDescription = null,
                                     tint = BrandAmberBright,
-                                    modifier = Modifier.size(15.dp)
+                                    modifier = Modifier.size(14.dp)
                                 )
                                 Text(
-                                    text = "Fresh & Hot",
-                                    style = MaterialTheme.typography.labelSmall,
+                                    text = BrandInfo.QUALITY_SLOGAN,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                     color = BrandAmberSoft
+                                )
+                            }
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = DarkSurface,
+                            border = BorderStroke(1.dp, DarkBorder)
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Phone,
+                                    contentDescription = null,
+                                    tint = BrandAmberSoft,
+                                    modifier = Modifier.size(13.dp)
+                                )
+                                Text(
+                                    text = BrandInfo.PHONE,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = JetBrainsMono),
+                                    color = TextPrimary
                                 )
                             }
                         }
                     }
 
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = "Taste Faisalabad's Finest.",
-                            style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold),
-                            color = TextPrimary
+                    Text(
+                        text = BrandInfo.FOOTER_SLOGAN,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        color = TextPrimary,
+                        textAlign = TextAlign.Center
+                    )
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.LocationOn,
+                            contentDescription = null,
+                            tint = BrandAmberSoft,
+                            modifier = Modifier.size(14.dp)
                         )
+                        Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "Sign in with your Email or Contact Number to unlock hot deals & order fresh food.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = TextSecondary
+                            text = BrandInfo.ADDRESS,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = TextSecondary,
+                            textAlign = TextAlign.Center
                         )
                     }
                 }

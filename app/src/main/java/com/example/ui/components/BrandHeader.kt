@@ -70,6 +70,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.data.API_URL
 import com.example.data.APPS_SCRIPT_TEMPLATE
+import com.example.model.BrandInfo
 import com.example.ui.theme.BrandAmber
 import com.example.ui.theme.BrandAmberBright
 import com.example.ui.theme.BrandAmberContainer
@@ -96,10 +97,10 @@ fun CustomerHeader(
             .background(DarkSlateDeep)
     ) {
         Image(
-            painter = painterResource(id = R.drawable.img_ene_kitchen_banner_1796811960037),
+            painter = painterResource(id = R.drawable.img_ene_official_quality),
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            alpha = 0.25f,
+            alpha = 0.28f,
             modifier = Modifier.matchParentSize()
         )
         Box(
@@ -120,7 +121,7 @@ fun CustomerHeader(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -129,10 +130,10 @@ fun CustomerHeader(
                 modifier = Modifier.weight(1f)
             ) {
                 EneLogoBadge()
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(10.dp))
                 Column {
                     Text(
-                        text = "Eat & Earn",
+                        text = BrandInfo.NAME,
                         style = MaterialTheme.typography.titleLarge.copy(
                             fontWeight = FontWeight.ExtraBold,
                             letterSpacing = (-0.3).sp
@@ -141,17 +142,24 @@ fun CustomerHeader(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    Text(
+                        text = BrandInfo.TAGLINE,
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = BrandAmberSoft,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = Icons.Rounded.LocationOn,
                             contentDescription = null,
                             tint = BrandAmberSoft,
-                            modifier = Modifier.size(13.dp)
+                            modifier = Modifier.size(12.dp)
                         )
-                        Spacer(modifier = Modifier.width(3.dp))
+                        Spacer(modifier = Modifier.width(2.dp))
                         Text(
-                            text = "Faisalabad, Pakistan",
-                            style = MaterialTheme.typography.bodySmall,
+                            text = "Hari Singh Pul • ${BrandInfo.PHONE}",
+                            style = MaterialTheme.typography.labelSmall,
                             color = TextSecondary,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -203,10 +211,10 @@ fun EatAndEarnHeader(
             .background(DarkSlateDeep)
     ) {
         Image(
-            painter = painterResource(id = R.drawable.img_ene_kitchen_banner_1796811960037),
+            painter = painterResource(id = R.drawable.img_ene_official_quality),
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            alpha = 0.28f,
+            alpha = 0.25f,
             modifier = Modifier.matchParentSize()
         )
         Box(
@@ -227,7 +235,7 @@ fun EatAndEarnHeader(
             modifier = Modifier
                 .fillMaxWidth()
                 .statusBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -239,7 +247,7 @@ fun EatAndEarnHeader(
                 Spacer(modifier = Modifier.width(10.dp))
                 Column {
                     Text(
-                        text = "Eat & Earn",
+                        text = BrandInfo.NAME,
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.ExtraBold,
                             fontSize = 17.sp,
@@ -250,8 +258,8 @@ fun EatAndEarnHeader(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "Admin POS • Faisalabad",
-                        style = MaterialTheme.typography.bodySmall,
+                        text = "Admin POS • ${BrandInfo.TAGLINE}",
+                        style = MaterialTheme.typography.labelSmall,
                         color = BrandAmberSoft,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -352,26 +360,17 @@ fun EatAndEarnHeader(
 
 @Composable
 private fun EneLogoBadge() {
-    Box(
-        modifier = Modifier
-            .size(42.dp)
-            .clip(RoundedCornerShape(13.dp))
-            .background(
-                Brush.linearGradient(
-                    colors = listOf(BrandAmberBright, BrandAmber)
-                )
-            ),
-        contentAlignment = Alignment.Center
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = Color(0xFF0A0B0E),
+        border = BorderStroke(1.2.dp, BrandAmber.copy(alpha = 0.85f)),
+        modifier = Modifier.size(46.dp)
     ) {
-        Text(
-            text = "ENE",
-            style = MaterialTheme.typography.labelLarge.copy(
-                fontFamily = JetBrainsMono,
-                fontWeight = FontWeight.ExtraBold,
-                fontSize = 13.5.sp,
-                letterSpacing = 0.5.sp
-            ),
-            color = Color(0xFF1A1002)
+        Image(
+            painter = painterResource(id = R.drawable.ic_ene_launcher_mark),
+            contentDescription = "ENE Eat N Earn Official Logo",
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.fillMaxSize()
         )
     }
 }
@@ -494,7 +493,7 @@ fun SheetsSettingsDialog(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
-                                    text = "Apps Script (Orders + Users Tab)",
+                                    text = "Apps Script (Orders + Users + Menu)",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = BrandAmberSoft
                                 )
@@ -530,7 +529,7 @@ fun SheetsSettingsDialog(
                             }
                         }
                         Text(
-                            text = "Paste into Google Apps Script → Deploy as Web App (Execute as: Me, Access: Anyone). Customer sign-ups automatically save to the \"Users\" tab.",
+                            text = "Paste into Google Apps Script → Deploy as Web App (Execute as: Me, Access: Anyone). Syncs 3 tabs automatically: Transactions (Orders & Expenses), Users (Customer sign-ups), and Menu (2-way editable items & prices).",
                             style = MaterialTheme.typography.bodySmall,
                             color = TextSecondary
                         )
