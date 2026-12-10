@@ -58,9 +58,12 @@ jobs:
           EOF
           fi
 
-      - name: Create debug.keystore if missing
+      - name: Restore consistent debug.keystore from debug.keystore.base64
         run: |
-          if [ ! -f debug.keystore ]; then
+          if [ -f debug.keystore.base64 ]; then
+            base64 --decode debug.keystore.base64 > debug.keystore
+            echo "Restored deterministic debug.keystore from debug.keystore.base64"
+          elif [ ! -f debug.keystore ]; then
             keytool -genkeypair -v \
               -keystore debug.keystore \
               -storepass android \
@@ -76,16 +79,34 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build Debug APK
-        run: ./gradlew assembleDebug
+        run: ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Verify APK integrity and signature
+        run: |
+          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          if [ ! -f "$APK_PATH" ]; then
+            echo "ERROR: Built APK not found at $APK_PATH"
+            exit 1
+          fi
+          APK_SIZE=$(stat -c%s "$APK_PATH")
+          echo "Built APK size: $APK_SIZE bytes"
+          if [ "$APK_SIZE" -lt 1048576 ]; then
+            echo "ERROR: APK is unexpectedly small ($APK_SIZE bytes) and may be invalid."
+            exit 1
+          fi
+          unzip -tq "$APK_PATH"
+          BUILD_TOOLS_DIR=$(ls -d "${ANDROID_SDK_ROOT:-$ANDROID_HOME}"/build-tools/* 2>/dev/null | sort -V | tail -n 1 || true)
+          if [ -n "$BUILD_TOOLS_DIR" ] && [ -x "$BUILD_TOOLS_DIR/apksigner" ]; then
+            "$BUILD_TOOLS_DIR/apksigner" verify --print-certs --verbose "$APK_PATH"
+          fi
+          cp "$APK_PATH" ENE-latest.apk
+          ls -lh ENE-latest.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: ENE-Android-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
-
-      - name: Rename APK for Latest Release
-        run: cp app/build/outputs/apk/debug/app-debug.apk ENE-latest.apk
+          path: ENE-latest.apk
 
       - name: Publish Latest APK Release
         uses: softprops/action-gh-release@v2
@@ -94,5 +115,6 @@ jobs:
           name: Latest Eat & Earn APK
           files: ENE-latest.apk
           prerelease: false
+          make_latest: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

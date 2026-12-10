@@ -142,6 +142,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
     private var menuRefreshJob: Job? = null
     private var updateCheckJob: Job? = null
     private var lastForegroundRefreshMillis: Long = 0L
+    private var dismissedUpdateVersionCodeInSession: Int = 0
 
     init {
         refreshLiveDataFromSheets(force = true)
@@ -173,7 +174,19 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         if (updateCheckJob?.isActive != true) {
             updateCheckJob = viewModelScope.launch {
                 val update = updateChecker.checkForUpdateSilently()
-                if (update != null) {
+                if (update == null) {
+                    _availableUpdate.value = null
+                    return@launch
+                }
+                if (update.forceUpdate) {
+                    _availableUpdate.value = update
+                    return@launch
+                }
+                val persistedDismissed = settingsStore.getDismissedUpdateVersionCode()
+                val isDismissedForVersion =
+                    update.latestVersionCode <= dismissedUpdateVersionCodeInSession ||
+                        update.latestVersionCode <= persistedDismissed
+                if (!isDismissedForVersion) {
                     _availableUpdate.value = update
                 }
             }
@@ -187,6 +200,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
     fun onUpdateNowClicked() {
         val current = _availableUpdate.value
         if (current != null && !current.forceUpdate) {
+            dismissedUpdateVersionCodeInSession = current.latestVersionCode
             _availableUpdate.value = null
         }
     }
@@ -194,7 +208,11 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
     fun dismissUpdateDialog() {
         val current = _availableUpdate.value
         if (current != null && !current.forceUpdate) {
+            dismissedUpdateVersionCodeInSession = current.latestVersionCode
             _availableUpdate.value = null
+            viewModelScope.launch {
+                settingsStore.setDismissedUpdateVersionCode(current.latestVersionCode)
+            }
         }
     }
 

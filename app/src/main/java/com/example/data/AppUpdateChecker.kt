@@ -3,6 +3,7 @@ package com.example.data
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Uri
 import com.example.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -25,9 +26,9 @@ class AppUpdateChecker(
 ) {
 
     /**
-     * Fetches GET ${API_URL}?action=appConfig&app=customer on launch.
-     * Returns [AppUpdateInfo] if `latestVersionCode > BuildConfig.VERSION_CODE` and
-     * `apkDownloadUrl` is non-empty; otherwise returns null silently.
+     * Fetches GET ${API_URL}?action=appConfig&app=customer on launch/resume.
+     * Returns [AppUpdateInfo] only when `latestVersionCode > BuildConfig.VERSION_CODE` and
+     * `apkDownloadUrl` is a valid non-empty `.apk` URL; otherwise returns null silently.
      */
     suspend fun checkForUpdateSilently(): AppUpdateInfo? = withContext(Dispatchers.IO) {
         try {
@@ -64,12 +65,7 @@ class AppUpdateChecker(
                 "url"
             )
 
-            if (latestVersionCode <= BuildConfig.VERSION_CODE || apkDownloadUrl.isBlank()) {
-                return@withContext null
-            }
-            if (!apkDownloadUrl.startsWith("https://", ignoreCase = true) &&
-                !apkDownloadUrl.startsWith("http://", ignoreCase = true)
-            ) {
+            if (latestVersionCode <= BuildConfig.VERSION_CODE || !isValidApkUrl(apkDownloadUrl)) {
                 return@withContext null
             }
 
@@ -107,6 +103,22 @@ class AppUpdateChecker(
         } catch (_: Exception) {
             // Silent failure so offline or unreachable endpoints never block the customer app
             null
+        }
+    }
+
+    private fun isValidApkUrl(url: String): Boolean {
+        val trimmed = url.trim()
+        if (trimmed.isBlank()) return false
+        return try {
+            val uri = Uri.parse(trimmed)
+            val scheme = uri.scheme?.lowercase(Locale.US).orEmpty()
+            val host = uri.host.orEmpty()
+            val path = uri.path.orEmpty()
+            (scheme == "https" || scheme == "http") &&
+                host.isNotBlank() &&
+                path.endsWith(".apk", ignoreCase = true)
+        } catch (_: Exception) {
+            false
         }
     }
 

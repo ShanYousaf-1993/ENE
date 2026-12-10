@@ -5,12 +5,14 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.AppRole
 import com.example.model.CustomerProfile
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 private val Context.eneDataStore: DataStore<Preferences> by preferencesDataStore(name = "ene_pos_settings")
@@ -25,6 +27,7 @@ class SettingsStore(private val context: Context) {
     private val customerRegisteredAtKey = longPreferencesKey("customer_registered_at")
     private val customerSyncedKey = booleanPreferencesKey("customer_synced")
     private val isDarkThemeKey = booleanPreferencesKey("is_dark_theme")
+    private val dismissedUpdateVersionCodeKey = intPreferencesKey("dismissed_update_version_code")
 
     val isDarkThemeFlow: Flow<Boolean> = context.eneDataStore.data.map { prefs ->
         prefs[isDarkThemeKey] ?: true
@@ -82,6 +85,16 @@ class SettingsStore(private val context: Context) {
     suspend fun setDarkTheme(isDark: Boolean) {
         context.eneDataStore.edit { prefs ->
             prefs[isDarkThemeKey] = isDark
+        }
+    }
+
+    suspend fun getDismissedUpdateVersionCode(): Int {
+        return context.eneDataStore.data.first()[dismissedUpdateVersionCodeKey] ?: 0
+    }
+
+    suspend fun setDismissedUpdateVersionCode(versionCode: Int) {
+        context.eneDataStore.edit { prefs ->
+            prefs[dismissedUpdateVersionCodeKey] = versionCode
         }
     }
 }
