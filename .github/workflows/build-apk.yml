@@ -78,6 +78,12 @@ jobs:
       - name: Build Debug APK
         run: ./gradlew assembleDebug
 
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ENE-Android-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+
       - name: Rename APK for Latest Release
         run: cp app/build/outputs/apk/debug/app-debug.apk ENE-latest.apk
 
