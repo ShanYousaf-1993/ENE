@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,22 +19,27 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.CloudDone
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeliveryDining
+import androidx.compose.material.icons.rounded.Directions
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Phone
-import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.RestaurantMenu
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material.icons.rounded.TakeoutDining
@@ -41,6 +48,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -50,37 +58,70 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.model.BrandInfo
 import com.example.model.CustomerProfile
 import com.example.model.LedgerRecord
+import com.example.model.MenuCategory
+import com.example.model.MenuItem
 import com.example.model.OrderType
 import com.example.model.PaymentMethod
 import com.example.model.PkrFormatter
+import com.example.ui.components.openRestaurantDirections
 import com.example.ui.theme.EneTheme
 import com.example.ui.theme.JetBrainsMono
 import com.example.viewmodel.CustomerOrderUiState
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CustomerCartScreen(
     profile: CustomerProfile?,
+    menuItems: List<MenuItem>,
     orderState: CustomerOrderUiState,
+    onAddQuickAddOn: (MenuItem) -> Unit,
     onIncrementItem: (String) -> Unit,
     onDecrementItem: (String) -> Unit,
     onSelectOrderType: (OrderType) -> Unit,
     onDeliveryAddressChange: (String) -> Unit,
+    onKitchenNoteChange: (String) -> Unit,
     onSelectPaymentMethod: (PaymentMethod) -> Unit,
     onPlaceOrder: () -> Unit,
     onBrowseMenu: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = EneTheme.colors
+    val context = LocalContext.current
+
+    val qtyMap = remember(orderState.cartItems) {
+        orderState.cartItems.associate { it.id to it.quantity }
+    }
+
+    val quickAddOns = remember(menuItems) {
+        menuItems.filter { item ->
+            !item.isDeal && (
+                item.category == MenuCategory.BEVERAGES ||
+                    item.name.contains("fries", ignoreCase = true) ||
+                    item.name.contains("sauce", ignoreCase = true) ||
+                    item.name.contains("dip", ignoreCase = true) ||
+                    item.name.contains("drink", ignoreCase = true)
+                )
+        }.sortedBy { item ->
+            when {
+                item.category == MenuCategory.BEVERAGES -> 0
+                item.name.contains("fries", ignoreCase = true) -> 1
+                else -> 2
+            }
+        }.take(8)
+    }
 
     if (orderState.cartItems.isEmpty()) {
         Box(
@@ -257,6 +298,180 @@ fun CustomerCartScreen(
             }
         }
 
+        // 1.5 Quick Add-Ons ("Complete Your Meal — Add Drink / Dip / Fries")
+        if (quickAddOns.isNotEmpty()) {
+            item(key = "cart_quick_addons") {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "COMPLETE YOUR MEAL",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                letterSpacing = 1.1.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = colors.amberSoft
+                        )
+                        Text(
+                            text = "Drinks, Dips & Fries",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textMuted
+                        )
+                    }
+
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        items(quickAddOns, key = { it.id }) { addOn ->
+                            val firstVariant = addOn.variants.firstOrNull()
+                            val addOnCartId = if (firstVariant != null) "${addOn.id}_${firstVariant.label}" else addOn.id
+                            val addOnQty = qtyMap[addOnCartId] ?: 0
+                            val addOnPrice = firstVariant?.pricePkr ?: addOn.pricePkr
+
+                            Surface(
+                                shape = RoundedCornerShape(16.dp),
+                                color = colors.surface,
+                                border = BorderStroke(
+                                    width = if (addOnQty > 0) 1.5.dp else 1.dp,
+                                    color = if (addOnQty > 0) colors.amberBright else colors.border
+                                ),
+                                modifier = Modifier
+                                    .width(156.dp)
+                                    .testTag("cart_addon_${addOn.id}")
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(32.dp)
+                                                .clip(RoundedCornerShape(9.dp))
+                                                .background(addOn.accentColor.copy(alpha = if (colors.isDark) 0.18f else 0.14f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(
+                                                imageVector = addOn.icon,
+                                                contentDescription = addOn.name,
+                                                tint = addOn.accentColor,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = addOn.name,
+                                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                color = colors.textPrimary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = PkrFormatter.formatRs(addOnPrice),
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontFamily = JetBrainsMono,
+                                                    fontWeight = FontWeight.Bold
+                                                ),
+                                                color = colors.amberSoft
+                                            )
+                                        }
+                                    }
+
+                                    if (addOnQty == 0) {
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = colors.amberContainer,
+                                            border = BorderStroke(1.dp, colors.amber.copy(alpha = 0.5f)),
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(36.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .clickable { onAddQuickAddOn(addOn) }
+                                        ) {
+                                            Row(
+                                                modifier = Modifier.fillMaxSize(),
+                                                horizontalArrangement = Arrangement.Center,
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Rounded.Add,
+                                                    contentDescription = "Add ${addOn.name}",
+                                                    tint = colors.amberSoft,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                                Spacer(modifier = Modifier.width(4.dp))
+                                                Text(
+                                                    text = "Add",
+                                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                                    color = colors.amberSoft
+                                                )
+                                            }
+                                        }
+                                    } else {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Surface(
+                                                shape = RoundedCornerShape(9.dp),
+                                                color = colors.surfaceElevated,
+                                                border = BorderStroke(1.dp, colors.border),
+                                                modifier = Modifier
+                                                    .size(36.dp)
+                                                    .clip(RoundedCornerShape(9.dp))
+                                                    .clickable { onDecrementItem(addOnCartId) }
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Remove,
+                                                        contentDescription = "Remove one ${addOn.name}",
+                                                        tint = colors.textPrimary,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
+                                            }
+                                            Text(
+                                                text = "$addOnQty",
+                                                style = MaterialTheme.typography.titleSmall.copy(
+                                                    fontFamily = JetBrainsMono,
+                                                    fontWeight = FontWeight.ExtraBold
+                                                ),
+                                                color = colors.textPrimary
+                                            )
+                                            Surface(
+                                                shape = RoundedCornerShape(9.dp),
+                                                color = colors.amber,
+                                                modifier = Modifier
+                                                    .size(36.dp)
+                                                    .clip(RoundedCornerShape(9.dp))
+                                                    .clickable { onIncrementItem(addOnCartId) }
+                                            ) {
+                                                Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                                    Icon(
+                                                        imageVector = Icons.Rounded.Add,
+                                                        contentDescription = "Add one ${addOn.name}",
+                                                        tint = colors.onAmber,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // 2. Delivery vs Takeaway + Customer Info
         item(key = "delivery_details_card") {
             Surface(
@@ -360,26 +575,239 @@ fun CustomerCartScreen(
                     }
 
                     AnimatedVisibility(visible = orderState.orderType == OrderType.DELIVERY) {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            OutlinedTextField(
+                                value = orderState.deliveryAddress,
+                                onValueChange = onDeliveryAddressChange,
+                                label = { Text("Delivery Address (Faisalabad) *") },
+                                placeholder = { Text("e.g., House 12, Street 4, Peoples Colony", color = colors.textMuted) },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.LocationOn,
+                                        contentDescription = null,
+                                        tint = colors.amberSoft
+                                    )
+                                },
+                                trailingIcon = {
+                                    if (orderState.deliveryAddress.isNotEmpty()) {
+                                        IconButton(
+                                            onClick = { onDeliveryAddressChange("") },
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .testTag("clear_delivery_address_button")
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Close,
+                                                contentDescription = "Clear delivery address",
+                                                tint = colors.textMuted,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                },
+                                singleLine = false,
+                                maxLines = 3,
+                                shape = RoundedCornerShape(14.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = colors.amberBright,
+                                    unfocusedBorderColor = colors.border,
+                                    focusedLabelColor = colors.amberSoft,
+                                    unfocusedLabelColor = colors.textSecondary,
+                                    focusedContainerColor = colors.bg,
+                                    unfocusedContainerColor = colors.bg,
+                                    focusedTextColor = colors.textPrimary,
+                                    unfocusedTextColor = colors.textPrimary,
+                                    cursorColor = colors.amberBright
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("customer_delivery_address_input")
+                            )
+                            Text(
+                                text = "Saved automatically for your next delivery order",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.textMuted,
+                                modifier = Modifier.padding(start = 4.dp)
+                            )
+                        }
+                    }
+
+                    // 1-Tap Google Maps Pickup Directions when Self Pickup is selected
+                    AnimatedVisibility(visible = orderState.orderType == OrderType.TAKEAWAY) {
+                        Surface(
+                            shape = RoundedCornerShape(14.dp),
+                            color = colors.bg,
+                            border = BorderStroke(1.dp, colors.amber.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable { openRestaurantDirections(context) }
+                                .testTag("pickup_directions_button")
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(colors.amberContainer),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.LocationOn,
+                                            contentDescription = null,
+                                            tint = colors.amberBright,
+                                            modifier = Modifier.size(20.dp)
+                                        )
+                                    }
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = "Pickup from ${BrandInfo.NAME}",
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                            color = colors.textPrimary
+                                        )
+                                        Text(
+                                            text = BrandInfo.ADDRESS,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.textSecondary
+                                        )
+                                    }
+                                }
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = colors.amber
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Directions,
+                                            contentDescription = "Open Google Maps Directions",
+                                            tint = colors.onAmber,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                        Text(
+                                            text = "Maps",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
+                                            color = colors.onAmber
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Order-level Kitchen / Delivery Note (Optional)
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "KITCHEN / DELIVERY NOTE (OPTIONAL)",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                letterSpacing = 1.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = colors.textSecondary
+                        )
+
+                        val notePresets = remember {
+                            listOf("Less Spicy", "Extra Mayo/Dip", "Ring Bell", "Call on Arrival")
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            verticalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            notePresets.forEach { preset ->
+                                val isActive = orderState.kitchenNote.contains(preset, ignoreCase = true)
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = if (isActive) colors.amberContainer else colors.bg,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        if (isActive) colors.amberBright else colors.border
+                                    ),
+                                    modifier = Modifier
+                                        .height(34.dp)
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .clickable {
+                                            val current = orderState.kitchenNote.trim()
+                                            val updated = if (isActive) {
+                                                current.split(",")
+                                                    .map { it.trim() }
+                                                    .filter { it.isNotBlank() && !it.equals(preset, ignoreCase = true) }
+                                                    .joinToString(", ")
+                                            } else if (current.isBlank()) {
+                                                preset
+                                            } else {
+                                                "$current, $preset"
+                                            }
+                                            onKitchenNoteChange(updated.take(120))
+                                        }
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(horizontal = 10.dp)
+                                    ) {
+                                        Text(
+                                            text = preset,
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium
+                                            ),
+                                            color = if (isActive) colors.amberSoft else colors.textSecondary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
                         OutlinedTextField(
-                            value = orderState.deliveryAddress,
-                            onValueChange = onDeliveryAddressChange,
-                            label = { Text("Delivery Address (Faisalabad) *") },
-                            placeholder = { Text("e.g., House 12, Street 4, Peoples Colony", color = colors.textMuted) },
-                            leadingIcon = {
-                                Icon(
-                                    imageVector = Icons.Rounded.LocationOn,
-                                    contentDescription = null,
-                                    tint = colors.amberSoft
+                            value = orderState.kitchenNote,
+                            onValueChange = { if (it.length <= 120) onKitchenNoteChange(it) },
+                            placeholder = {
+                                Text(
+                                    text = "e.g., Less spicy, extra garlic mayo, call at gate...",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textMuted
                                 )
                             },
-                            singleLine = false,
-                            maxLines = 3,
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.EditNote,
+                                    contentDescription = null,
+                                    tint = colors.amberSoft,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            },
+                            trailingIcon = {
+                                if (orderState.kitchenNote.isNotEmpty()) {
+                                    IconButton(
+                                        onClick = { onKitchenNoteChange("") },
+                                        modifier = Modifier.size(48.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = "Clear kitchen note",
+                                            tint = colors.textMuted,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            },
+                            singleLine = true,
                             shape = RoundedCornerShape(14.dp),
                             colors = OutlinedTextFieldDefaults.colors(
                                 focusedBorderColor = colors.amberBright,
                                 unfocusedBorderColor = colors.border,
-                                focusedLabelColor = colors.amberSoft,
-                                unfocusedLabelColor = colors.textSecondary,
                                 focusedContainerColor = colors.bg,
                                 unfocusedContainerColor = colors.bg,
                                 focusedTextColor = colors.textPrimary,
@@ -388,7 +816,7 @@ fun CustomerCartScreen(
                             ),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .testTag("customer_delivery_address_input")
+                                .testTag("customer_kitchen_note_input")
                         )
                     }
                 }
@@ -536,10 +964,12 @@ fun CustomerOrdersProfileScreen(
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
     onOrderClick: (LedgerRecord) -> Unit,
+    onReorderClick: (LedgerRecord) -> Unit,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = EneTheme.colors
+    val context = LocalContext.current
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -614,8 +1044,9 @@ fun CustomerOrdersProfileScreen(
                                     } else {
                                         "Eat & Earn Member"
                                     }
-                                    val memberLabel = if (!profile?.customerId.isNullOrBlank()) {
-                                        "$memberBase • ${profile!!.customerId}"
+                                    val customerId = profile?.customerId.orEmpty()
+                                    val memberLabel = if (customerId.isNotBlank()) {
+                                        "$memberBase • $customerId"
                                     } else {
                                         memberBase
                                     }
@@ -629,7 +1060,8 @@ fun CustomerOrdersProfileScreen(
                         }
                     }
 
-                    if (!profile?.phone.isNullOrBlank()) {
+                    val phoneValue = profile?.phone.orEmpty()
+                    if (phoneValue.isNotBlank()) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -641,14 +1073,15 @@ fun CustomerOrdersProfileScreen(
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = profile!!.phone,
+                                text = phoneValue,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = colors.textSecondary
                             )
                         }
                     }
 
-                    if (!profile?.email.isNullOrBlank()) {
+                    val emailValue = profile?.email.orEmpty()
+                    if (emailValue.isNotBlank()) {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -660,9 +1093,59 @@ fun CustomerOrdersProfileScreen(
                                 modifier = Modifier.size(16.dp)
                             )
                             Text(
-                                text = profile!!.email,
+                                text = emailValue,
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = colors.textSecondary
+                            )
+                        }
+                    }
+
+                    // 1-Tap Google Maps Directions Row for Dine-In & Takeaway
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.bg,
+                        border = BorderStroke(1.dp, colors.border.copy(alpha = 0.7f)),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { openRestaurantDirections(context) }
+                            .testTag("profile_directions_button")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Directions,
+                                    contentDescription = null,
+                                    tint = colors.amberBright,
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Column {
+                                    Text(
+                                        text = "Restaurant Directions",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = colors.textPrimary
+                                    )
+                                    Text(
+                                        text = "Samundri Road, Hari Singh Pul",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = colors.textSecondary
+                                    )
+                                }
+                            }
+                            Text(
+                                text = "Open Maps",
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = colors.amberSoft
                             )
                         }
                     }
@@ -782,7 +1265,7 @@ fun CustomerOrdersProfileScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.ReceiptLong,
+                            imageVector = Icons.AutoMirrored.Rounded.ReceiptLong,
                             contentDescription = null,
                             tint = colors.amberSoft,
                             modifier = Modifier.size(28.dp)
@@ -816,7 +1299,7 @@ fun CustomerOrdersProfileScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -870,20 +1353,77 @@ fun CustomerOrdersProfileScreen(
                             overflow = TextOverflow.Ellipsis
                         )
 
+                        Text(
+                            text = "${order.paymentMethod} • ${PkrFormatter.formatDateTime(order.timestampMillis)}",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = colors.textMuted
+                        )
+
                         Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = "${order.paymentMethod} • ${PkrFormatter.formatDateTime(order.timestampMillis)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.textMuted
-                            )
-                            Text(
-                                text = "View Receipt",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = colors.amberSoft
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = colors.bg,
+                                border = BorderStroke(1.dp, colors.border),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(40.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { onOrderClick(order) }
+                                    .testTag("view_receipt_button_${order.id}")
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxSize(),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.ReceiptLong,
+                                        contentDescription = null,
+                                        tint = colors.amberSoft,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "View Receipt",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                        color = colors.textPrimary
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = colors.amber,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .height(40.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable { onReorderClick(order) }
+                                    .testTag("reorder_button_${order.id}")
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxSize(),
+                                    horizontalArrangement = Arrangement.Center,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Replay,
+                                        contentDescription = "Reorder ${order.id}",
+                                        tint = colors.onAmber,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(
+                                        text = "Order Again",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = colors.onAmber
+                                    )
+                                }
+                            }
                         }
                     }
                 }

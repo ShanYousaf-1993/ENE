@@ -41,6 +41,7 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -48,6 +49,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -81,14 +83,17 @@ import com.example.ui.theme.EneTheme
 import com.example.ui.theme.JetBrainsMono
 import com.example.viewmodel.CustomerOrderUiState
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CustomerMenuScreen(
     profile: CustomerProfile?,
     menuItems: List<MenuItem>,
     orderState: CustomerOrderUiState,
+    isRefreshing: Boolean,
+    onPullToRefresh: () -> Unit,
     onSelectCategory: (MenuCategory) -> Unit,
     onSearchQueryChange: (String) -> Unit,
-    onAddMenuItem: (MenuItem, PriceVariant?, Int) -> Unit,
+    onAddMenuItem: (MenuItem, PriceVariant?, Int, String, String) -> Unit,
     onIncrementItem: (String) -> Unit,
     onDecrementItem: (String) -> Unit,
     onGoToCart: () -> Unit,
@@ -127,11 +132,18 @@ fun CustomerMenuScreen(
     val bottomPadding = if (orderState.cartItems.isNotEmpty()) 104.dp else 28.dp
 
     Box(modifier = modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = 12.dp, bottom = bottomPadding),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = onPullToRefresh,
+            modifier = Modifier
+                .fillMaxSize()
+                .testTag("customer_menu_pull_refresh")
         ) {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = 12.dp, bottom = bottomPadding),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
             // 1. Clean Full-Width Fast-Food Hero Banner + Bottom-Only Dark Overlay Panel
             item(key = "customer_hero_banner") {
                 Surface(
@@ -386,7 +398,7 @@ fun CustomerMenuScreen(
                                 deal = deal,
                                 quantityInCart = qtyMap[deal.id] ?: 0,
                                 onCardClick = { selectedDetailItem = deal },
-                                onAddDeal = { onAddMenuItem(deal, null, 1) },
+                                onAddDeal = { onAddMenuItem(deal, null, 1, "", "") },
                                 onIncrementDeal = { onIncrementItem(deal.id) },
                                 onDecrementDeal = { onDecrementItem(deal.id) }
                             )
@@ -473,12 +485,13 @@ fun CustomerMenuScreen(
                         item = item,
                         qtyMap = qtyMap,
                         onCardClick = { selectedDetailItem = item },
-                        onAdd = { variant -> onAddMenuItem(item, variant, 1) },
+                        onAdd = { variant -> onAddMenuItem(item, variant, 1, "", "") },
                         onIncrement = onIncrementItem,
                         onDecrement = onDecrementItem,
                         modifier = Modifier.padding(horizontal = 16.dp)
                     )
                 }
+            }
             }
         }
 

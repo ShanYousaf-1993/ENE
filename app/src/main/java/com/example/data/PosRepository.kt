@@ -48,19 +48,28 @@ class PosRepository(
     suspend fun getCurrentCustomerProfile(): CustomerProfile? =
         settingsStore.getCurrentCustomerProfile()
 
+    suspend fun getSavedDeliveryAddress(): String =
+        settingsStore.getSavedDeliveryAddress()
+
+    suspend fun saveDeliveryAddress(address: String) {
+        settingsStore.saveDeliveryAddress(address)
+    }
+
     suspend fun seedMenuIfEmpty() {
         if (menuDao.getCount() == 0) {
             menuDao.upsertAll(DefaultMenuCatalog.items.map { it.toMenuEntity() })
         }
     }
 
-    suspend fun refreshMenuSilentlyFromSheets() {
-        if (!sheetsApi.isValidConfiguredUrl(API_URL)) return
+    suspend fun refreshMenuSilentlyFromSheets(): Boolean {
+        if (!sheetsApi.isValidConfiguredUrl(API_URL)) return false
         val res = sheetsApi.fetchMenuFromSheets(API_URL)
         val remote = res.getOrNull().orEmpty()
         if (remote.isNotEmpty()) {
             menuDao.replaceAllMenu(remote.map { it.toMenuEntity() })
+            return true
         }
+        return false
     }
 
     suspend fun loginCustomer(name: String, phone: String): AuthOutcome {

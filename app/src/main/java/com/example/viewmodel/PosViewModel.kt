@@ -61,6 +61,7 @@ data class CustomerOrderUiState(
     val cartItems: List<CartItem> = emptyList(),
     val orderType: OrderType = OrderType.DELIVERY,
     val deliveryAddress: String = "",
+    val kitchenNote: String = "",
     val paymentMethod: PaymentMethod = PaymentMethod.CASH,
     val isSubmitting: Boolean = false
 ) {
@@ -118,6 +119,9 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
     private val _availableUpdate = MutableStateFlow<AppUpdateInfo?>(null)
     val availableUpdate: StateFlow<AppUpdateInfo?> = _availableUpdate.asStateFlow()
 
+    private val _isRefreshingMenu = MutableStateFlow(false)
+    val isRefreshingMenu: StateFlow<Boolean> = _isRefreshingMenu.asStateFlow()
+
     private val _toastEvents = MutableSharedFlow<ToastMessage>(extraBufferCapacity = 8)
     val toastEvents: SharedFlow<ToastMessage> = _toastEvents.asSharedFlow()
 
@@ -154,6 +158,14 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         refreshLiveDataFromSheets(force = true)
+        viewModelScope.launch {
+            val savedAddress = repository.getSavedDeliveryAddress()
+            if (savedAddress.isNotBlank()) {
+                _customerOrderState.update { state ->
+                    if (state.deliveryAddress.isBlank()) state.copy(deliveryAddress = savedAddress) else state
+                }
+            }
+        }
     }
 
     /**
@@ -171,6 +183,28 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun onMenuEntered() {
         refreshMenuOnlyFromSheets(force = false)
+    }
+
+    /**
+     * Triggered by pull-to-refresh on the Menu screen for instant manual sync of live prices & deals.
+     */
+    fun onPullToRefreshMenu() {
+        if (_isRefreshingMenu.value) return
+        viewModelScope.launch {
+            _isRefreshingMenu.value = true
+            try {
+                repository.seedMenuIfEmpty()
+                val synced = repository.refreshMenuSilentlyFromSheets()
+                lastMenuRefreshMillis = System.currentTimeMillis()
+                lastForegroundRefreshMillis = lastMenuRefreshMillis
+                emitToast(
+                    text = if (synced) "Live menu & prices updated!" else "Showing saved menu (check internet to sync)",
+                    isError = !synced
+                )
+            } finally {
+                _isRefreshingMenu.value = false
+            }
+        }
     }
 
     private fun refreshMenuOnlyFromSheets(force: Boolean) {
@@ -465,11 +499,25 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
     fun addMenuItemToCustomerCart(
         item: MenuItem,
         variant: PriceVariant? = null,
-        quantity: Int = 1
+        quantity: Int = 1,
+        selectedFlavor: String = "",
+        kitchenNote: String = ""
     ) {
         val safeQty = quantity.coerceAtLeast(1)
-        val cartId = if (variant != null) "${item.id}_${variant.label}" else item.id
-        val cartName = if (variant != null) "${item.name} (${variant.label})" else item.name
+        val cleanFlavor = selectedFlavor.trim()
+        val cleanNote = kitchenNote.trim()
+        val baseId = if (variant != null) "${item.id}_${variant.label}" else item.id
+        val cartId = buildString {
+            append(baseId)
+            if (cleanFlavor.isNotBlank()) append("_f_${cleanFlavor.lowercase()}")
+            if (cleanNote.isNotBlank()) append("_n_${cleanNote.lowercase().hashCode()}")
+        }
+        val baseName = if (variant != null) "${item.name} (${variant.label})" else item.name
+        val cartName = buildString {
+            append(baseName)
+            if (cleanFlavor.isNotBlank()) append(" [$cleanFlavor]")
+            if (cleanNote.isNotBlank()) append(" • $cleanNote")
+        }
         val unitPrice = variant?.pricePkr ?: item.pricePkr
 
         _customerOrderState.update { state ->
@@ -489,7 +537,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
             }
             state.copy(cartItems = updated)
         }
-        if (item.isDeal || variant != null || safeQty > 1) {
+        if (item.isDeal || variant != null || safeQty > 1 || cleanFlavor.isNotBlank() || cleanNote.isNotBlank()) {
             val qtyPrefix = if (safeQty > 1) "${safeQty}x " else ""
             emitToast("Added $qtyPrefix$cartName (${PkrFormatter.formatPkr(unitPrice * safeQty)})")
         }
@@ -525,6 +573,10 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         _customerOrderState.update { it.copy(deliveryAddress = address) }
     }
 
+    fun updateCustomerKitchenNote(note: String) {
+        _customerOrderState.update { it.copy(kitchenNote = note) }
+    }
+
     fun selectCustomerPaymentMethod(method: PaymentMethod) {
         _customerOrderState.update { it.copy(paymentMethod = method) }
     }
@@ -550,6 +602,12 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
             val customerName = profile?.name?.ifBlank { "Customer" } ?: "Customer"
             val phone = profile?.phone.orEmpty()
             val address = state.deliveryAddress.trim()
+            val note = state.kitchenNote.trim()
+
+            // Remember customer's Faisalabad delivery address for effortless next order
+            if (state.orderType == OrderType.DELIVERY && address.isNotBlank()) {
+                repository.saveDeliveryAddress(address)
+            }
 
             val customerLabel = buildString {
                 append(customerName)
@@ -559,7 +617,12 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
 
-            val itemsSummary = state.cartItems.joinToString(", ") { "${it.quantity}x ${it.name}" }
+            val rawItemsSummary = state.cartItems.joinToString(", ") { "${it.quantity}x ${it.name}" }
+            val itemsSummary = if (note.isNotBlank()) {
+                "$rawItemsSummary | Note: $note"
+            } else {
+                rawItemsSummary
+            }
             val grandTotal = state.grandTotalPkr
             val cartSnapshot = state.cartItems.toList()
 
@@ -587,6 +650,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
             _customerOrderState.update {
                 it.copy(
                     cartItems = emptyList(),
+                    kitchenNote = "",
                     isSubmitting = false
                 )
             }
@@ -598,13 +662,14 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                 customerOrTable = customerLabel,
                 customerPhone = phone,
                 items = cartSnapshot,
-                itemsSummaryText = itemsSummary,
+                itemsSummaryText = rawItemsSummary,
                 subtotalPkr = grandTotal,
                 discountPkr = 0L,
                 grandTotalPkr = grandTotal,
                 paymentMethod = state.paymentMethod.label,
                 timestampMillis = now,
-                isSyncedToSheets = outcome.syncedToSheets
+                isSyncedToSheets = outcome.syncedToSheets,
+                kitchenNote = note
             )
 
             emitToast(
@@ -615,8 +680,109 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /**
+     * 1-Tap Reorder: Parses a past order from My Orders, resolves items against the live menu
+     * (using up-to-date PKR prices), and loads them straight into the Cart.
+     */
+    fun reorderFromLedger(record: LedgerRecord): Boolean {
+        if (!record.isSale) return false
+        val rawDesc = record.itemsOrDescription.trim()
+        if (rawDesc.isBlank()) return false
+
+        val noteSplit = rawDesc.split(" | Note:", ignoreCase = true)
+        val itemsPart = noteSplit.firstOrNull().orEmpty().trim()
+        val parsedNote = noteSplit.getOrNull(1)?.trim().orEmpty()
+
+        val liveMenu = menuItems.value
+        val tokens = itemsPart.split(",")
+            .map { it.trim() }
+            .filter { it.isNotBlank() }
+
+        val parsedEntries = tokens.mapNotNull { token ->
+            val match = Regex("^(\\d+)x\\s+(.+)$", RegexOption.IGNORE_CASE).find(token)
+            val qty = match?.groupValues?.get(1)?.toIntOrNull()?.coerceAtLeast(1) ?: 1
+            val label = (match?.groupValues?.get(2) ?: token).trim()
+            if (label.isBlank()) null else qty to label
+        }
+
+        if (parsedEntries.isEmpty()) return false
+
+        val totalQtyFallback = parsedEntries.sumOf { it.first }.coerceAtLeast(1)
+        val rebuilt = mutableListOf<CartItem>()
+
+        parsedEntries.forEachIndexed { idx, (qty, fullLabel) ->
+            // Strip optional trailing item note (" • ...") and flavor (" [...]") to match base menu item
+            val withoutItemNote = fullLabel.substringBefore(" • ").trim()
+            val flavorMatch = Regex("\\[(.+?)\\]$").find(withoutItemNote)
+            val flavor = flavorMatch?.groupValues?.get(1)?.trim().orEmpty()
+            val withoutFlavor = if (flavorMatch != null) {
+                withoutItemNote.removeRange(flavorMatch.range).trim()
+            } else {
+                withoutItemNote
+            }
+            val variantMatch = Regex("\\(([^()]+)\\)$").find(withoutFlavor)
+            val variantLabel = variantMatch?.groupValues?.get(1)?.trim().orEmpty()
+            val baseName = if (variantMatch != null) {
+                withoutFlavor.removeRange(variantMatch.range).trim()
+            } else {
+                withoutFlavor
+            }
+
+            val matchedMenu = liveMenu.firstOrNull { it.name.equals(baseName, ignoreCase = true) }
+                ?: liveMenu.firstOrNull { it.name.equals(withoutFlavor, ignoreCase = true) }
+
+            if (matchedMenu != null) {
+                val matchedVariant = if (variantLabel.isNotBlank()) {
+                    matchedMenu.variants.firstOrNull { it.label.equals(variantLabel, ignoreCase = true) }
+                } else {
+                    null
+                }
+                val unitPrice = matchedVariant?.pricePkr ?: matchedMenu.pricePkr
+                val baseId = if (matchedVariant != null) "${matchedMenu.id}_${matchedVariant.label}" else matchedMenu.id
+                val cartId = if (flavor.isNotBlank()) "${baseId}_f_${flavor.lowercase()}" else baseId
+                val existingIdx = rebuilt.indexOfFirst { it.id == cartId }
+                if (existingIdx >= 0) {
+                    val prev = rebuilt[existingIdx]
+                    rebuilt[existingIdx] = prev.copy(quantity = prev.quantity + qty)
+                } else {
+                    rebuilt += CartItem(
+                        id = cartId,
+                        name = fullLabel,
+                        unitPricePkr = unitPrice,
+                        quantity = qty,
+                        isCustom = false
+                    )
+                }
+            } else {
+                val approxUnitPrice = (record.amount / totalQtyFallback).coerceAtLeast(50L)
+                rebuilt += CartItem(
+                    id = "reorder_${record.id}_$idx",
+                    name = fullLabel,
+                    unitPricePkr = approxUnitPrice,
+                    quantity = qty,
+                    isCustom = true
+                )
+            }
+        }
+
+        if (rebuilt.isEmpty()) return false
+
+        _customerOrderState.update { state ->
+            state.copy(
+                cartItems = rebuilt,
+                kitchenNote = parsedNote
+            )
+        }
+        val itemCount = rebuilt.sumOf { it.quantity }
+        emitToast("Loaded $itemCount item${if (itemCount == 1) "" else "s"} from ${record.id} into your cart!")
+        return true
+    }
+
     fun openReceiptFromLedger(record: LedgerRecord) {
         if (!record.isSale) return
+        val noteSplit = record.itemsOrDescription.split(" | Note:", ignoreCase = true)
+        val itemsText = noteSplit.firstOrNull().orEmpty().trim()
+        val parsedNote = noteSplit.getOrNull(1)?.trim().orEmpty()
         _activeReceipt.value = ReceiptData(
             orderId = record.id,
             customerId = customerProfile.value?.customerId.orEmpty(),
@@ -624,13 +790,14 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
             customerOrTable = record.customerOrCategory,
             customerPhone = record.customerPhone,
             items = emptyList(),
-            itemsSummaryText = record.itemsOrDescription,
+            itemsSummaryText = itemsText,
             subtotalPkr = record.amount + record.discountPkr,
             discountPkr = record.discountPkr,
             grandTotalPkr = record.amount,
             paymentMethod = record.paymentMethod,
             timestampMillis = record.timestampMillis,
-            isSyncedToSheets = record.isSynced
+            isSyncedToSheets = record.isSynced,
+            kitchenNote = parsedNote
         )
     }
 

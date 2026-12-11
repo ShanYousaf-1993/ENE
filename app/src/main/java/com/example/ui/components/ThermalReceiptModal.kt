@@ -248,6 +248,9 @@ fun ThermalReceiptModal(
                         ReceiptMetaRow("PHONE", receipt.customerPhone)
                     }
                     ReceiptMetaRow("PAYMENT", receipt.paymentMethod)
+                    if (receipt.kitchenNote.isNotBlank()) {
+                        ReceiptMetaRow("NOTE", receipt.kitchenNote)
+                    }
 
                     DashedReceiptDivider()
 
@@ -512,6 +515,9 @@ private fun formatReceiptPlainText(receipt: ReceiptData): String {
             appendLine("Phone: ${receipt.customerPhone}")
         }
         appendLine("Payment: ${receipt.paymentMethod}")
+        if (receipt.kitchenNote.isNotBlank()) {
+            appendLine("Note: ${receipt.kitchenNote}")
+        }
         appendLine("------------------------------")
         if (receipt.items.isNotEmpty()) {
             receipt.items.forEach { item ->

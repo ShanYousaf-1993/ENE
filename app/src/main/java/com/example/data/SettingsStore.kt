@@ -31,6 +31,7 @@ class SettingsStore(private val context: Context) {
     private val isDarkThemeKey = booleanPreferencesKey("is_dark_theme")
     private val dismissedUpdateVersionCodeKey = intPreferencesKey("dismissed_update_version_code")
     private val nextOfflineOrderSeqKey = intPreferencesKey("next_offline_order_seq_ene_o")
+    private val savedDeliveryAddressKey = stringPreferencesKey("saved_delivery_address")
 
     val isDarkThemeFlow: Flow<Boolean> = context.eneDataStore.data.map { prefs ->
         prefs[isDarkThemeKey] ?: true
@@ -40,8 +41,27 @@ class SettingsStore(private val context: Context) {
         mapPrefsToCustomerProfile(prefs)
     }
 
+    val savedDeliveryAddressFlow: Flow<String> = context.eneDataStore.data.map { prefs ->
+        prefs[savedDeliveryAddressKey].orEmpty()
+    }
+
     suspend fun getCurrentCustomerProfile(): CustomerProfile? {
         return mapPrefsToCustomerProfile(context.eneDataStore.data.first())
+    }
+
+    suspend fun getSavedDeliveryAddress(): String {
+        return context.eneDataStore.data.first()[savedDeliveryAddressKey].orEmpty()
+    }
+
+    suspend fun saveDeliveryAddress(address: String) {
+        val clean = address.trim()
+        context.eneDataStore.edit { prefs ->
+            if (clean.isBlank()) {
+                prefs.remove(savedDeliveryAddressKey)
+            } else {
+                prefs[savedDeliveryAddressKey] = clean
+            }
+        }
     }
 
     private fun mapPrefsToCustomerProfile(prefs: Preferences): CustomerProfile? {
@@ -99,6 +119,7 @@ class SettingsStore(private val context: Context) {
             prefs.remove(customerPhoneKey)
             prefs.remove(customerRegisteredAtKey)
             prefs.remove(customerSyncedKey)
+            prefs.remove(savedDeliveryAddressKey)
             prefs[appRoleKey] = AppRole.AUTH.name
         }
     }

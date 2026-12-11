@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.LocalOffer
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.ShoppingBag
@@ -32,6 +33,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -51,6 +54,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.model.BrandInfo
+import com.example.model.MenuCategory
 import com.example.model.MenuItem
 import com.example.model.PkrFormatter
 import com.example.model.PriceVariant
@@ -62,20 +66,36 @@ import com.example.ui.theme.JetBrainsMono
 fun ItemDetailDialog(
     item: MenuItem,
     qtyMap: Map<String, Int>,
-    onAddToCart: (MenuItem, PriceVariant?, Int) -> Unit,
+    onAddToCart: (MenuItem, PriceVariant?, Int, String, String) -> Unit,
     onIncrementItem: (String) -> Unit,
     onDecrementItem: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = EneTheme.colors
     val variants = remember(item.id, item.variantsSpec) { item.variants }
+    val flavorOptions = remember(item.id, item.name, item.description, item.category, item.isDeal) {
+        extractFlavorOptions(item)
+    }
     var selectedVariant by remember(item.id, item.variantsSpec) {
         mutableStateOf(variants.firstOrNull())
     }
-    var pendingQuantity by remember(item.id, selectedVariant?.label) { mutableIntStateOf(1) }
+    var selectedFlavor by remember(item.id) { mutableStateOf("") }
+    var kitchenNote by remember(item.id) { mutableStateOf("") }
+    var pendingQuantity by remember(item.id, selectedVariant?.label, selectedFlavor, kitchenNote) {
+        mutableIntStateOf(1)
+    }
 
     val unitPrice = selectedVariant?.pricePkr ?: item.pricePkr
-    val currentCartKey = if (selectedVariant != null) "${item.id}_${selectedVariant!!.label}" else item.id
+    val currentCartKey = remember(item.id, selectedVariant?.label, selectedFlavor, kitchenNote) {
+        val baseId = if (selectedVariant != null) "${item.id}_${selectedVariant!!.label}" else item.id
+        val cleanFlavor = selectedFlavor.trim()
+        val cleanNote = kitchenNote.trim()
+        buildString {
+            append(baseId)
+            if (cleanFlavor.isNotBlank()) append("_f_${cleanFlavor.lowercase()}")
+            if (cleanNote.isNotBlank()) append("_n_${cleanNote.lowercase().hashCode()}")
+        }
+    }
     val inCartQty = qtyMap[currentCartKey] ?: 0
     val displayQty = if (inCartQty > 0) inCartQty else pendingQuantity
     val lineTotal = unitPrice * displayQty
@@ -322,6 +342,146 @@ fun ItemDetailDialog(
                         }
                     }
 
+                    // Pizza / Deal Flavor Picker (when item supports flavor selection)
+                    if (flavorOptions.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = "CHOOSE FLAVOR (OPTIONAL)",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    letterSpacing = 1.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = colors.textSecondary
+                            )
+
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                verticalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                flavorOptions.forEach { flavor ->
+                                    val isSelected = selectedFlavor == flavor
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = if (isSelected) colors.amber else colors.bg,
+                                        border = BorderStroke(
+                                            width = if (isSelected) 1.5.dp else 1.dp,
+                                            color = if (isSelected) colors.amberBright else colors.border
+                                        ),
+                                        modifier = Modifier
+                                            .height(38.dp)
+                                            .testTag("detail_flavor_${flavor.lowercase().replace(" ", "_")}")
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .clickable {
+                                                selectedFlavor = if (isSelected) "" else flavor
+                                            }
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(horizontal = 12.dp)
+                                        ) {
+                                            Text(
+                                                text = flavor,
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold
+                                                ),
+                                                color = if (isSelected) colors.onAmber else colors.textPrimary,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Quick Kitchen Note Chips + Custom Note Input
+                    if (item.category != MenuCategory.BEVERAGES) {
+                        val quickNotes = remember {
+                            listOf("Extra Sauce", "Less Spicy", "Extra Cheese", "No Onion")
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                text = "KITCHEN NOTE (OPTIONAL)",
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    letterSpacing = 1.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = colors.textSecondary
+                            )
+
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                verticalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                quickNotes.forEach { preset ->
+                                    val active = kitchenNote.equals(preset, ignoreCase = true)
+                                    Surface(
+                                        shape = RoundedCornerShape(999.dp),
+                                        color = if (active) colors.amberContainer else colors.bg,
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (active) colors.amberBright else colors.border
+                                        ),
+                                        modifier = Modifier
+                                            .height(34.dp)
+                                            .clip(RoundedCornerShape(999.dp))
+                                            .clickable {
+                                                kitchenNote = if (active) "" else preset
+                                            }
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier.padding(horizontal = 10.dp)
+                                        ) {
+                                            Text(
+                                                text = preset,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium
+                                                ),
+                                                color = if (active) colors.amberSoft else colors.textSecondary
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            OutlinedTextField(
+                                value = kitchenNote,
+                                onValueChange = { if (it.length <= 80) kitchenNote = it },
+                                placeholder = {
+                                    Text(
+                                        text = "e.g., Extra mayo, less spicy...",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = colors.textMuted
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.EditNote,
+                                        contentDescription = null,
+                                        tint = colors.amberSoft,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                },
+                                singleLine = true,
+                                shape = RoundedCornerShape(12.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = colors.amberBright,
+                                    unfocusedBorderColor = colors.border,
+                                    focusedContainerColor = colors.bg,
+                                    unfocusedContainerColor = colors.bg,
+                                    focusedTextColor = colors.textPrimary,
+                                    unfocusedTextColor = colors.textPrimary,
+                                    cursorColor = colors.amberBright
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("item_detail_kitchen_note_input")
+                            )
+                        }
+                    }
+
                     // Live Cart Status Indicator when already in cart
                     if (inCartQty > 0) {
                         Surface(
@@ -444,7 +604,13 @@ fun ItemDetailDialog(
                     Button(
                         onClick = {
                             if (inCartQty == 0) {
-                                onAddToCart(item, selectedVariant, pendingQuantity)
+                                onAddToCart(
+                                    item,
+                                    selectedVariant,
+                                    pendingQuantity,
+                                    selectedFlavor.trim(),
+                                    kitchenNote.trim()
+                                )
                             }
                             onDismiss()
                         },
@@ -480,4 +646,46 @@ fun ItemDetailDialog(
             }
         }
     }
+}
+
+private fun extractFlavorOptions(item: MenuItem): List<String> {
+    val desc = item.description
+    val flavorsRegex = Regex("Flavors?:\\s*([^)]+)", RegexOption.IGNORE_CASE)
+    val match = flavorsRegex.find(desc)
+    if (match != null) {
+        val parsed = match.groupValues[1]
+            .split(",", "/", "&")
+            .map { it.trim().trimEnd('.', ')', ']') }
+            .filter { it.length in 3..32 && !it.equals("etc", ignoreCase = true) }
+            .distinct()
+        if (parsed.size >= 2) return parsed
+    }
+
+    val mentionsPizza = item.name.contains("pizza", ignoreCase = true) ||
+        desc.contains("pizza", ignoreCase = true)
+
+    if (item.isDeal && mentionsPizza) {
+        val isSpecial = desc.contains("special", ignoreCase = true) ||
+            desc.contains("ene", ignoreCase = true)
+        return if (isSpecial) {
+            listOf("ENE Special", "Malai Boti", "Bonfire", "Behari Kabab", "Lazania", "Chicken Tikka", "Chicken Fajita")
+        } else {
+            listOf("Chicken Tikka", "Chicken Fajita", "Chicken Supreme", "Veggie Lover", "Cheese Lover", "Hot & Spicy")
+        }
+    }
+
+    if (item.category == MenuCategory.PIZZA) {
+        val lowerName = item.name.lowercase()
+        val isGenericRegular = lowerName.contains("regular pizza")
+        val isGenericSpecial = lowerName.contains("special pizza") && !lowerName.contains("ene special")
+        val isGenericCrust = lowerName.contains("crust") || lowerName.contains("stuff")
+        return when {
+            isGenericRegular -> listOf("Chicken Tikka", "Chicken Fajita", "Chicken Supreme", "Veggie Lover", "Cheese Lover", "Hot & Spicy")
+            isGenericSpecial -> listOf("ENE Special", "Malai Boti", "Bonfire", "Behari Kabab", "Lazania")
+            isGenericCrust -> listOf("ENE Special", "Malai Boti", "Chicken Tikka", "Chicken Fajita", "Behari Kabab")
+            else -> emptyList()
+        }
+    }
+
+    return emptyList()
 }

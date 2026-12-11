@@ -146,6 +146,7 @@ fun EatAndEarnApp(
     val menuItems by viewModel.menuItems.collectAsStateWithLifecycle()
     val activeReceipt by viewModel.activeReceipt.collectAsStateWithLifecycle()
     val availableUpdate by viewModel.availableUpdate.collectAsStateWithLifecycle()
+    val isRefreshingMenu by viewModel.isRefreshingMenu.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     var lastToastWasError by remember { mutableStateOf(false) }
@@ -212,6 +213,7 @@ fun EatAndEarnApp(
                     CustomerAppShell(
                         viewModel = viewModel,
                         isDarkTheme = isDarkTheme,
+                        isRefreshingMenu = isRefreshingMenu,
                         onToggleTheme = viewModel::toggleThemeMode,
                         currentTab = currentTab,
                         onSelectTab = { currentTab = it },
@@ -255,6 +257,7 @@ fun EatAndEarnApp(
 private fun CustomerAppShell(
     viewModel: PosViewModel,
     isDarkTheme: Boolean,
+    isRefreshingMenu: Boolean,
     onToggleTheme: () -> Unit,
     currentTab: CustomerDestination,
     onSelectTab: (CustomerDestination) -> Unit,
@@ -396,6 +399,8 @@ private fun CustomerAppShell(
                                     profile = profile,
                                     menuItems = menuItems,
                                     orderState = orderState,
+                                    isRefreshing = isRefreshingMenu,
+                                    onPullToRefresh = viewModel::onPullToRefreshMenu,
                                     onSelectCategory = viewModel::selectCustomerCategory,
                                     onSearchQueryChange = viewModel::updateCustomerSearchQuery,
                                     onAddMenuItem = viewModel::addMenuItemToCustomerCart,
@@ -406,11 +411,20 @@ private fun CustomerAppShell(
 
                                 CustomerDestination.CART -> CustomerCartScreen(
                                     profile = profile,
+                                    menuItems = menuItems,
                                     orderState = orderState,
+                                    onAddQuickAddOn = { addOn ->
+                                        viewModel.addMenuItemToCustomerCart(
+                                            item = addOn,
+                                            variant = addOn.variants.firstOrNull(),
+                                            quantity = 1
+                                        )
+                                    },
                                     onIncrementItem = viewModel::incrementCustomerCartItem,
                                     onDecrementItem = viewModel::decrementCustomerCartItem,
                                     onSelectOrderType = viewModel::selectCustomerOrderType,
                                     onDeliveryAddressChange = viewModel::updateCustomerDeliveryAddress,
+                                    onKitchenNoteChange = viewModel::updateCustomerKitchenNote,
                                     onSelectPaymentMethod = viewModel::selectCustomerPaymentMethod,
                                     onPlaceOrder = viewModel::placeCustomerOrder,
                                     onBrowseMenu = { onSelectTab(CustomerDestination.MENU) }
@@ -422,6 +436,11 @@ private fun CustomerAppShell(
                                     isDarkTheme = isDarkTheme,
                                     onToggleTheme = onToggleTheme,
                                     onOrderClick = viewModel::openReceiptFromLedger,
+                                    onReorderClick = { record ->
+                                        if (viewModel.reorderFromLedger(record)) {
+                                            onSelectTab(CustomerDestination.CART)
+                                        }
+                                    },
                                     onLogout = viewModel::logoutCustomer
                                 )
                             }

@@ -23,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.Directions
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material3.Icon
@@ -36,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -89,6 +91,35 @@ fun openRestaurantContact(context: Context) {
     }
 }
 
+/**
+ * Opens Eat N Earn location (Main Samundri Road, Hari Singh Pul, Faisalabad) in Google Maps
+ * or browser fallback — requires zero location permissions.
+ */
+fun openRestaurantDirections(context: Context) {
+    val encodedQuery = Uri.encode("${BrandInfo.NAME}, ${BrandInfo.ADDRESS}")
+    val geoIntent = Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=$encodedQuery")).apply {
+        setPackage("com.google.android.apps.maps")
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    try {
+        context.startActivity(geoIntent)
+        return
+    } catch (_: Exception) {
+        // Fallback to any map/browser handler
+    }
+
+    val webUri = Uri.parse("https://www.google.com/maps/search/?api=1&query=$encodedQuery")
+    try {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, webUri).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+        )
+    } catch (_: Exception) {
+        // Ignore if no handler exists
+    }
+}
+
 @Composable
 fun CustomerHeader(
     isDarkTheme: Boolean,
@@ -96,6 +127,7 @@ fun CustomerHeader(
     modifier: Modifier = Modifier
 ) {
     val colors = EneTheme.colors
+    val context = LocalContext.current
 
     Box(
         modifier = modifier
@@ -218,17 +250,19 @@ fun CustomerHeader(
                     }
                 }
 
-                // Full address cleanly shown without truncation
+                // Full address cleanly shown without truncation + 1-tap Google Maps directions
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier
-                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable { openRestaurantDirections(context) }
+                        .padding(vertical = 2.dp)
                         .testTag("header_location_address")
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.LocationOn,
-                        contentDescription = null,
+                        contentDescription = "Open Eat & Earn in Google Maps",
                         tint = colors.amberSoft,
                         modifier = Modifier.size(13.dp)
                     )
@@ -240,6 +274,12 @@ fun CustomerHeader(
                         ),
                         color = colors.textSecondary,
                         maxLines = 2
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.Directions,
+                        contentDescription = "Get Directions",
+                        tint = colors.amberBright,
+                        modifier = Modifier.size(13.dp)
                     )
                 }
             }

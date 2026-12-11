@@ -299,7 +299,8 @@ data class ReceiptData(
     val grandTotalPkr: Long,
     val paymentMethod: String,
     val timestampMillis: Long,
-    val isSyncedToSheets: Boolean
+    val isSyncedToSheets: Boolean,
+    val kitchenNote: String = ""
 )
 
 object PkrFormatter {
