@@ -4,6 +4,7 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -18,9 +19,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -56,8 +58,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.model.BrandInfo
 import com.example.model.PkrFormatter
@@ -80,38 +80,35 @@ fun ThermalReceiptModal(
     val context = LocalContext.current
     val colors = EneTheme.colors
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(
-            usePlatformDefaultWidth = false,
-            decorFitsSystemWindows = false
-        )
+    BackHandler(onBack = onDismiss)
+
+    // Full-screen solid/dark backdrop completely covering underlying screens & bottom navigation
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFA05070B))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = { /* Block touches to bottom navigation and underlying screens */ }
+            )
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .testTag("receipt_modal_scrim"),
+        contentAlignment = Alignment.Center
     ) {
-        Box(
+        Column(
             modifier = Modifier
-                .fillMaxSize()
-                .background(Color(0xF505070B))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = { /* Block touches to bottom navigation and underlying screens */ }
-                )
-                .systemBarsPadding()
-                .testTag("receipt_modal_scrim"),
-            contentAlignment = Alignment.Center
+                .fillMaxWidth()
+                .widthIn(max = 520.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .widthIn(max = 520.dp)
-                    .padding(horizontal = 20.dp, vertical = 16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
             // Top status & close bar
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 10.dp),
+                    .padding(bottom = 8.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -168,7 +165,7 @@ fun ThermalReceiptModal(
                 }
             }
 
-            // Thermal Paper Receipt Card
+            // Scrollable, vertically compact Thermal Paper Receipt Card
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -181,7 +178,7 @@ fun ThermalReceiptModal(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(ThermalPaper)
-                        .padding(horizontal = 20.dp, vertical = 16.dp)
+                        .padding(horizontal = 16.dp, vertical = 12.dp)
                 ) {
                     // Official ENE Eat N Earn Logo Stamp
                     Image(
@@ -190,10 +187,10 @@ fun ThermalReceiptModal(
                         contentScale = ContentScale.Fit,
                         modifier = Modifier
                             .align(Alignment.CenterHorizontally)
-                            .height(64.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .height(48.dp)
+                            .clip(RoundedCornerShape(8.dp))
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = "ENE • EAT N EARN",
                         style = MaterialTheme.typography.titleMedium.copy(
@@ -219,18 +216,19 @@ fun ThermalReceiptModal(
                         text = "${BrandInfo.ADDRESS}\nHome Delivery / WhatsApp: ${BrandInfo.PHONE}",
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontFamily = JetBrainsMono,
-                            fontSize = 10.5.sp
+                            fontSize = 10.sp,
+                            lineHeight = 14.sp
                         ),
                         color = ThermalMuted,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = "CUSTOMER ORDER RECEIPT",
                         style = MaterialTheme.typography.labelSmall.copy(
                             fontFamily = JetBrainsMono,
-                            letterSpacing = 1.4.sp
+                            letterSpacing = 1.2.sp
                         ),
                         color = ThermalMuted,
                         textAlign = TextAlign.Center,
@@ -324,13 +322,13 @@ fun ThermalReceiptModal(
                         ReceiptMetaRow("DISCOUNT", "- ${PkrFormatter.formatPkr(receipt.discountPkr)}")
                     }
 
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
 
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(Color(0xFFF3ECDD), RoundedCornerShape(8.dp))
-                            .padding(horizontal = 10.dp, vertical = 10.dp),
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -351,25 +349,12 @@ fun ThermalReceiptModal(
                             color = ThermalInk
                         )
                     }
-
-                    DashedReceiptDivider()
-
-                    Text(
-                        text = "${BrandInfo.QUALITY_SLOGAN}\n${BrandInfo.FOOTER_SLOGAN}",
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontFamily = JetBrainsMono,
-                            fontSize = 11.sp
-                        ),
-                        color = ThermalMuted,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth()
-                    )
                 }
 
                 ZigZagEdge(isTop = false)
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             // Action 1: Share on WhatsApp directly to restaurant number 0304-0231684
             Button(
@@ -381,13 +366,13 @@ fun ThermalReceiptModal(
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(52.dp)
+                    .height(48.dp)
                     .testTag("share_whatsapp_button")
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Share,
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(19.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
@@ -396,7 +381,7 @@ fun ThermalReceiptModal(
                 )
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             // Action 2: New Order (closes popup and starts a fresh order)
             Button(
@@ -409,7 +394,7 @@ fun ThermalReceiptModal(
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
+                    .height(48.dp)
                     .testTag("done_receipt_button")
             ) {
                 Icon(
@@ -423,7 +408,6 @@ fun ThermalReceiptModal(
                     text = "New Order",
                     style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold)
                 )
-            }
             }
         }
     }
@@ -464,7 +448,7 @@ private fun DashedReceiptDivider() {
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 10.dp)
+            .padding(vertical = 7.dp)
             .height(1.dp)
     ) {
         drawLine(
@@ -482,7 +466,7 @@ private fun ZigZagEdge(isTop: Boolean) {
     Canvas(
         modifier = Modifier
             .fillMaxWidth()
-            .height(10.dp)
+            .height(8.dp)
     ) {
         val teethCount = 26
         val toothWidth = size.width / teethCount
@@ -541,9 +525,7 @@ private fun formatReceiptPlainText(receipt: ReceiptData): String {
         if (receipt.discountPkr > 0L) {
             appendLine("Discount: -${PkrFormatter.formatPkr(receipt.discountPkr)}")
         }
-        appendLine("*Grand Total: ${PkrFormatter.formatPkr(receipt.grandTotalPkr)}*")
-        appendLine("------------------------------")
-        append("${BrandInfo.QUALITY_SLOGAN} — ${BrandInfo.FOOTER_SLOGAN}")
+        append("*Grand Total: ${PkrFormatter.formatPkr(receipt.grandTotalPkr)}*")
     }
 }
 

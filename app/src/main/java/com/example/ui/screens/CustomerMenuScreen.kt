@@ -31,10 +31,10 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.LocalFireDepartment
-import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Search
@@ -220,7 +220,7 @@ fun CustomerMenuScreen(
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Rounded.MenuBook,
+                                            imageVector = Icons.AutoMirrored.Rounded.MenuBook,
                                             contentDescription = "Open Paper Menu",
                                             tint = colors.onAmber,
                                             modifier = Modifier.size(16.dp)
@@ -281,7 +281,8 @@ fun CustomerMenuScreen(
                     onValueChange = onSearchQueryChange,
                     placeholder = {
                         Text(
-                            text = "Search Pizza, Burger, Wraps, Pasta, Sauce...",
+                            text = "Search food or deals...",
+                            style = MaterialTheme.typography.bodyMedium,
                             color = colors.textMuted,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis

@@ -8,10 +8,10 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -33,6 +33,7 @@ import androidx.compose.material.icons.rounded.RestaurantMenu
 import androidx.compose.material.icons.rounded.ShoppingBag
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -46,7 +47,6 @@ import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -61,7 +61,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -223,19 +225,20 @@ fun EatAndEarnApp(
                 }
             }
         }
-    }
 
-    // Customer Order Receipt Popup
-    activeReceipt?.let { receipt ->
-        ThermalReceiptModal(
-            receipt = receipt,
-            onDismiss = {
-                viewModel.dismissReceiptModal()
-                if (currentTab == CustomerDestination.CART) {
-                    currentTab = CustomerDestination.MENU
+        // Customer Order Receipt Popup rendered over the full edge-to-edge viewport,
+        // locking underlying screens & bottom navigation tabs completely
+        activeReceipt?.let { receipt ->
+            ThermalReceiptModal(
+                receipt = receipt,
+                onDismiss = {
+                    viewModel.dismissReceiptModal()
+                    if (currentTab == CustomerDestination.CART) {
+                        currentTab = CustomerDestination.MENU
+                    }
                 }
-            }
-        )
+            )
+        }
     }
 
     // Built-in Google Sheets -> GitHub Releases Auto-Update Popup
@@ -289,10 +292,11 @@ private fun CustomerAppShell(
             },
             bottomBar = {
                 if (!useRail) {
-                    Surface(
-                        color = colors.bgDeep,
-                        border = BorderStroke(1.dp, colors.border.copy(alpha = 0.5f))
-                    ) {
+                    Column(modifier = Modifier.background(colors.bgDeep)) {
+                        HorizontalDivider(
+                            thickness = 1.dp,
+                            color = colors.border.copy(alpha = 0.55f)
+                        )
                         NavigationBar(
                             containerColor = colors.bgDeep,
                             contentColor = colors.textPrimary,
@@ -314,15 +318,20 @@ private fun CustomerAppShell(
                                     label = {
                                         Text(
                                             text = dest.label,
-                                            style = MaterialTheme.typography.labelMedium.copy(
-                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                            )
+                                            style = MaterialTheme.typography.labelSmall.copy(
+                                                fontSize = 11.5.sp,
+                                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                                letterSpacing = 0.1.sp
+                                            ),
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     },
                                     colors = NavigationBarItemDefaults.colors(
                                         selectedIconColor = colors.amberBright,
                                         selectedTextColor = colors.amberBright,
-                                        indicatorColor = colors.amberContainer,
+                                        indicatorColor = colors.amber.copy(alpha = if (colors.isDark) 0.18f else 0.16f),
                                         unselectedIconColor = colors.textSecondary,
                                         unselectedTextColor = colors.textSecondary
                                     ),
@@ -362,7 +371,7 @@ private fun CustomerAppShell(
                                 colors = NavigationRailItemDefaults.colors(
                                     selectedIconColor = colors.amberBright,
                                     selectedTextColor = colors.amberBright,
-                                    indicatorColor = colors.amberContainer,
+                                    indicatorColor = colors.amber.copy(alpha = if (colors.isDark) 0.18f else 0.16f),
                                     unselectedIconColor = colors.textSecondary,
                                     unselectedTextColor = colors.textSecondary
                                 ),
@@ -485,9 +494,17 @@ private fun NavIconWithBadge(
                 }
             }
         ) {
-            Icon(imageVector = icon, contentDescription = label)
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                modifier = Modifier.size(22.dp)
+            )
         }
     } else {
-        Icon(imageVector = icon, contentDescription = label)
+        Icon(
+            imageVector = icon,
+            contentDescription = label,
+            modifier = Modifier.size(22.dp)
+        )
     }
 }
