@@ -63,6 +63,8 @@ fun ItemDetailDialog(
     item: MenuItem,
     qtyMap: Map<String, Int>,
     onAddToCart: (MenuItem, PriceVariant?, Int) -> Unit,
+    onIncrementItem: (String) -> Unit,
+    onDecrementItem: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
     val colors = EneTheme.colors
@@ -70,12 +72,13 @@ fun ItemDetailDialog(
     var selectedVariant by remember(item.id, item.variantsSpec) {
         mutableStateOf(variants.firstOrNull())
     }
-    var quantity by remember(item.id) { mutableIntStateOf(1) }
+    var pendingQuantity by remember(item.id, selectedVariant?.label) { mutableIntStateOf(1) }
 
     val unitPrice = selectedVariant?.pricePkr ?: item.pricePkr
-    val lineTotal = unitPrice * quantity
     val currentCartKey = if (selectedVariant != null) "${item.id}_${selectedVariant!!.label}" else item.id
     val inCartQty = qtyMap[currentCartKey] ?: 0
+    val displayQty = if (inCartQty > 0) inCartQty else pendingQuantity
+    val lineTotal = unitPrice * displayQty
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -115,13 +118,13 @@ fun ItemDetailDialog(
                         verticalAlignment = Alignment.Top
                     ) {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
+                            verticalAlignment = Alignment.Top,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier.weight(1f)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(58.dp)
+                                    .size(56.dp)
                                     .clip(RoundedCornerShape(16.dp))
                                     .background(item.accentColor.copy(alpha = if (colors.isDark) 0.22f else 0.16f)),
                                 contentAlignment = Alignment.Center
@@ -130,14 +133,14 @@ fun ItemDetailDialog(
                                     imageVector = item.icon,
                                     contentDescription = item.name,
                                     tint = item.accentColor,
-                                    modifier = Modifier.size(30.dp)
+                                    modifier = Modifier.size(28.dp)
                                 )
                             }
 
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                Row(
+                                FlowRow(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
@@ -226,7 +229,7 @@ fun ItemDetailDialog(
                         .padding(bottom = 18.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    // Full Untruncated Description
+                    // Full Untruncated Description & Flavors
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = colors.bg,
@@ -238,7 +241,7 @@ fun ItemDetailDialog(
                             verticalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Text(
-                                text = if (item.isDeal) "WHAT'S INCLUDED IN THIS DEAL" else "DESCRIPTION & DETAILS",
+                                text = if (item.isDeal) "WHAT'S INCLUDED & FLAVORS" else "DESCRIPTION & DETAILS",
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     letterSpacing = 0.9.sp,
                                     fontWeight = FontWeight.Bold
@@ -273,6 +276,7 @@ fun ItemDetailDialog(
                             ) {
                                 variants.forEach { variant ->
                                     val isSelected = selectedVariant == variant
+                                    val vQty = qtyMap["${item.id}_${variant.label}"] ?: 0
                                     Surface(
                                         shape = RoundedCornerShape(12.dp),
                                         color = if (isSelected) colors.amber else colors.bg,
@@ -301,6 +305,16 @@ fun ItemDetailDialog(
                                                 style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMono),
                                                 color = if (isSelected) colors.onAmber else colors.amberSoft
                                             )
+                                            if (vQty > 0) {
+                                                Text(
+                                                    text = "×$vQty",
+                                                    style = MaterialTheme.typography.labelSmall.copy(
+                                                        fontFamily = JetBrainsMono,
+                                                        fontWeight = FontWeight.ExtraBold
+                                                    ),
+                                                    color = if (isSelected) colors.onAmber else colors.emerald
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -308,7 +322,7 @@ fun ItemDetailDialog(
                         }
                     }
 
-                    // Already in Cart Notice
+                    // Live Cart Status Indicator when already in cart
                     if (inCartQty > 0) {
                         Surface(
                             shape = RoundedCornerShape(12.dp),
@@ -328,7 +342,7 @@ fun ItemDetailDialog(
                                     modifier = Modifier.size(16.dp)
                                 )
                                 Text(
-                                    text = "$inCartQty already in your cart",
+                                    text = "$inCartQty in your cart — use − / + below to adjust quantity",
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                     color = colors.emerald
                                 )
@@ -338,7 +352,7 @@ fun ItemDetailDialog(
 
                     HorizontalDivider(color = colors.border.copy(alpha = 0.6f))
 
-                    // Price & Quantity Stepper Row
+                    // Price & Live Quantity Stepper Row (- [qty] +)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -346,7 +360,7 @@ fun ItemDetailDialog(
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
-                                text = "UNIT PRICE",
+                                text = "PRICE IN PKR",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = colors.textMuted
                             )
@@ -372,22 +386,26 @@ fun ItemDetailDialog(
                                     .size(48.dp)
                                     .testTag("item_detail_qty_minus")
                                     .clip(RoundedCornerShape(12.dp))
-                                    .clickable(enabled = quantity > 1) {
-                                        if (quantity > 1) quantity -= 1
+                                    .clickable(enabled = inCartQty > 0 || pendingQuantity > 1) {
+                                        if (inCartQty > 0) {
+                                            onDecrementItem(currentCartKey)
+                                        } else if (pendingQuantity > 1) {
+                                            pendingQuantity -= 1
+                                        }
                                     }
                             ) {
                                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
                                     Icon(
                                         imageVector = Icons.Rounded.Remove,
                                         contentDescription = "Decrease quantity",
-                                        tint = if (quantity > 1) colors.textPrimary else colors.textMuted,
+                                        tint = if (inCartQty > 0 || pendingQuantity > 1) colors.textPrimary else colors.textMuted,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
                             }
 
                             Text(
-                                text = "$quantity",
+                                text = "$displayQty",
                                 style = MaterialTheme.typography.titleLarge.copy(
                                     fontFamily = JetBrainsMono,
                                     fontWeight = FontWeight.ExtraBold
@@ -403,7 +421,11 @@ fun ItemDetailDialog(
                                     .testTag("item_detail_qty_plus")
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable {
-                                        if (quantity < 20) quantity += 1
+                                        if (inCartQty > 0) {
+                                            onIncrementItem(currentCartKey)
+                                        } else if (pendingQuantity < 20) {
+                                            pendingQuantity += 1
+                                        }
                                     }
                             ) {
                                 Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
@@ -418,10 +440,12 @@ fun ItemDetailDialog(
                         }
                     }
 
-                    // Primary Add to Cart CTA
+                    // Primary CTA: Done if already live-synced in cart, or Add to Cart if not yet added
                     Button(
                         onClick = {
-                            onAddToCart(item, selectedVariant, quantity)
+                            if (inCartQty == 0) {
+                                onAddToCart(item, selectedVariant, pendingQuantity)
+                            }
                             onDismiss()
                         },
                         shape = RoundedCornerShape(16.dp),
@@ -435,13 +459,17 @@ fun ItemDetailDialog(
                             .testTag("item_detail_add_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.ShoppingBag,
+                            imageVector = if (inCartQty > 0) Icons.Rounded.CheckCircle else Icons.Rounded.ShoppingBag,
                             contentDescription = null,
                             modifier = Modifier.size(20.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = "Add $quantity to Cart • ${PkrFormatter.formatPkr(lineTotal)}",
+                            text = if (inCartQty > 0) {
+                                "Done • $inCartQty in Cart (${PkrFormatter.formatPkr(lineTotal)})"
+                            } else {
+                                "Add $pendingQuantity to Cart • ${PkrFormatter.formatPkr(lineTotal)}"
+                            },
                             style = MaterialTheme.typography.labelLarge.copy(
                                 fontWeight = FontWeight.ExtraBold,
                                 fontSize = 15.sp

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,9 +27,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Add
@@ -50,7 +50,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -60,14 +59,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.model.BrandInfo
 import com.example.model.CustomerProfile
@@ -76,6 +74,8 @@ import com.example.model.MenuItem
 import com.example.model.PkrFormatter
 import com.example.model.PriceVariant
 import com.example.ui.components.ItemDetailDialog
+import com.example.ui.components.OfficialFlyersDialog
+import com.example.ui.components.openRestaurantContact
 import com.example.ui.theme.BrandAmberSoft
 import com.example.ui.theme.EneTheme
 import com.example.ui.theme.JetBrainsMono
@@ -95,6 +95,7 @@ fun CustomerMenuScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = EneTheme.colors
+    val context = LocalContext.current
 
     val qtyMap = remember(orderState.cartItems) {
         orderState.cartItems.associate { it.id to it.quantity }
@@ -131,11 +132,11 @@ fun CustomerMenuScreen(
             contentPadding = PaddingValues(top = 12.dp, bottom = bottomPadding),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // 1. Fresh Fast-Food Restaurant Hero Banner Card
+            // 1. Clean Full-Width Fast-Food Hero Banner + Bottom-Only Dark Overlay Panel
             item(key = "customer_hero_banner") {
                 Surface(
                     shape = RoundedCornerShape(22.dp),
-                    color = colors.surface,
+                    color = Color(0xFF090A0E),
                     border = BorderStroke(1.dp, colors.amber.copy(alpha = 0.55f)),
                     shadowElevation = if (colors.isDark) 0.dp else 4.dp,
                     modifier = Modifier
@@ -143,122 +144,149 @@ fun CustomerMenuScreen(
                         .padding(horizontal = 16.dp)
                 ) {
                     Column(modifier = Modifier.fillMaxWidth()) {
+                        // Unobstructed full-width food artwork (Wraps, Pasta, Sauces, Burger, Pizza & Fries)
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(196.dp)
+                                .aspectRatio(16f / 9f)
                         ) {
                             Image(
-                                painter = painterResource(id = R.drawable.img_ene_fastfood_hero_1796913385210),
-                                contentDescription = "ENE Eat N Earn Fast Food Feast — Burgers, Pizza, Shawarma & Fries",
+                                painter = painterResource(id = R.drawable.img_ene_feast_hero_1796989896270),
+                                contentDescription = "ENE Eat N Earn Fast Food Feast — Wraps, Pasta, Sauces, Zinger Burger, Pizza & Fries",
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
                             )
-                            // Bottom scrim only so top-left food graphics remain completely unobstructed
+                            // Soft bottom edge blend only (upper and left food artwork stays 100% bright & clear)
                             Box(
                                 modifier = Modifier
-                                    .fillMaxSize()
+                                    .align(Alignment.BottomCenter)
+                                    .fillMaxWidth()
+                                    .height(34.dp)
                                     .background(
                                         Brush.verticalGradient(
                                             colors = listOf(
                                                 Color.Transparent,
-                                                Color(0xFF0A0908).copy(alpha = 0.35f),
-                                                Color(0xFF0A0908).copy(alpha = 0.88f)
-                                            ),
-                                            startY = 140f
+                                                Color(0xFF090A0E)
+                                            )
                                         )
                                     )
                             )
-                            Column(
-                                modifier = Modifier
-                                    .align(Alignment.BottomStart)
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                val firstName = profile?.name?.substringBefore(" ")?.ifBlank { "Friend" } ?: "Friend"
-                                Text(
-                                    text = "Salam, $firstName!",
-                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                                    color = Color(0xFFF8FAFC)
-                                )
-                                Text(
-                                    text = BrandInfo.FOOTER_SLOGAN,
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = BrandAmberSoft
-                                )
-                            }
                         }
 
-                        // Clean Banner Action Bar: Paper Menu cleanly on the left, Phone on the right
-                        Row(
+                        // Bottom dark area covering ONLY the greeting, slogan, and single Paper Menu | Phone row
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(colors.surface)
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                                .background(Color(0xFF090A0E))
+                                .padding(start = 14.dp, end = 14.dp, top = 2.dp, bottom = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = colors.amber,
-                                modifier = Modifier
-                                    .height(38.dp)
-                                    .testTag("customer_view_flyers_button")
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .clickable { showFlyersDialog = true }
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.MenuBook,
-                                        contentDescription = "Open Paper Menu",
-                                        tint = colors.onAmber,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Text(
-                                        text = "Paper Menu",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                        color = colors.onAmber
-                                    )
-                                }
-                            }
+                            val firstName = profile?.name?.substringBefore(" ")?.ifBlank { "Friend" } ?: "Friend"
+                            Text(
+                                text = "Salam, $firstName!",
+                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                color = Color(0xFFF8FAFC),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = BrandInfo.FOOTER_SLOGAN,
+                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                color = BrandAmberSoft,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
 
-                            Spacer(modifier = Modifier.width(8.dp))
+                            Spacer(modifier = Modifier.height(8.dp))
 
+                            // Single horizontal action row: Paper Menu on left, Phone parallel on right
                             Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Phone,
-                                    contentDescription = null,
-                                    tint = colors.amberSoft,
-                                    modifier = Modifier.size(14.dp)
-                                )
-                                Text(
-                                    text = BrandInfo.PHONE,
-                                    style = MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = JetBrainsMono,
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                    color = colors.amberSoft
-                                )
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = colors.amber,
+                                    modifier = Modifier
+                                        .height(40.dp)
+                                        .testTag("customer_view_flyers_button")
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .clickable { showFlyersDialog = true }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 13.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.MenuBook,
+                                            contentDescription = "Open Paper Menu",
+                                            tint = colors.onAmber,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = "Paper Menu",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                            color = colors.onAmber,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+
+                                Surface(
+                                    shape = RoundedCornerShape(999.dp),
+                                    color = Color(0xFF171A21),
+                                    border = BorderStroke(1.dp, BrandAmberSoft.copy(alpha = 0.55f)),
+                                    modifier = Modifier
+                                        .height(40.dp)
+                                        .testTag("hero_phone_contact_button")
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .clickable { openRestaurantContact(context) }
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 12.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Phone,
+                                            contentDescription = "Call or WhatsApp Eat & Earn",
+                                            tint = BrandAmberSoft,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = BrandInfo.PHONE,
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontFamily = JetBrainsMono,
+                                                fontWeight = FontWeight.Bold
+                                            ),
+                                            color = Color(0xFFF8FAFC),
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
 
-            // 2. Quick Search Bar
+            // 2. Quick Search Bar with prominent Clear (X) button
             item(key = "customer_search") {
                 OutlinedTextField(
                     value = orderState.searchQuery,
                     onValueChange = onSearchQueryChange,
-                    placeholder = { Text("Search Pizza, Zinger, Shawarma, Pasta, Deals...", color = colors.textMuted) },
+                    placeholder = {
+                        Text(
+                            text = "Search Pizza, Burger, Wraps, Pasta, Sauce...",
+                            color = colors.textMuted,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Rounded.Search,
@@ -269,13 +297,26 @@ fun CustomerMenuScreen(
                     },
                     trailingIcon = {
                         if (orderState.searchQuery.isNotEmpty()) {
-                            IconButton(onClick = { onSearchQueryChange("") }) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Close,
-                                    contentDescription = "Clear search",
-                                    tint = colors.textSecondary,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                            IconButton(
+                                onClick = { onSearchQueryChange("") },
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .testTag("customer_search_clear_button")
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(26.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.surfaceElevated),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Close,
+                                        contentDescription = "Clear search",
+                                        tint = colors.textPrimary,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                }
                             }
                         }
                     },
@@ -344,14 +385,16 @@ fun CustomerMenuScreen(
                                 deal = deal,
                                 quantityInCart = qtyMap[deal.id] ?: 0,
                                 onCardClick = { selectedDetailItem = deal },
-                                onAddDeal = { onAddMenuItem(deal, null, 1) }
+                                onAddDeal = { onAddMenuItem(deal, null, 1) },
+                                onIncrementDeal = { onIncrementItem(deal.id) },
+                                onDecrementDeal = { onDecrementItem(deal.id) }
                             )
                         }
                     }
                 }
             }
 
-            // 4. Category Filter Chips
+            // 4. Category Filter Chips (Cleanly fitted without mid-word clipping)
             item(key = "menu_categories") {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
@@ -367,7 +410,7 @@ fun CustomerMenuScreen(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        items(MenuCategory.entries) { category ->
+                        items(MenuCategory.entries, key = { it.name }) { category ->
                             val isSelected = category == orderState.selectedCategory
                             Surface(
                                 shape = RoundedCornerShape(999.dp),
@@ -377,21 +420,23 @@ fun CustomerMenuScreen(
                                     if (isSelected) colors.amberBright else colors.border
                                 ),
                                 modifier = Modifier
-                                    .height(40.dp)
+                                    .height(42.dp)
                                     .testTag("customer_cat_${category.name.lowercase()}")
                                     .clip(RoundedCornerShape(999.dp))
                                     .clickable { onSelectCategory(category) }
                             ) {
                                 Box(
                                     contentAlignment = Alignment.Center,
-                                    modifier = Modifier.padding(horizontal = 14.dp)
+                                    modifier = Modifier.padding(horizontal = 15.dp)
                                 ) {
                                     Text(
                                         text = category.label,
                                         style = MaterialTheme.typography.labelMedium.copy(
                                             fontWeight = if (isSelected) FontWeight.ExtraBold else FontWeight.SemiBold
                                         ),
-                                        color = if (isSelected) colors.onAmber else colors.textSecondary
+                                        color = if (isSelected) colors.onAmber else colors.textSecondary,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                 }
                             }
@@ -400,7 +445,7 @@ fun CustomerMenuScreen(
                 }
             }
 
-            // 5. Filtered Menu Items (Tap card for Item Detail Popup, or quick-add directly)
+            // 5. Filtered Menu Items (Tap card for full Item Detail Popup, or quick-add / stepper directly)
             if (filteredMenu.isEmpty()) {
                 item(key = "empty_search") {
                     Surface(
@@ -514,7 +559,11 @@ fun CustomerMenuScreen(
     }
 
     if (showFlyersDialog) {
-        OfficialFlyersDialog(onDismiss = { showFlyersDialog = false })
+        OfficialFlyersDialog(
+            menuItems = menuItems,
+            onSelectItem = { selectedDetailItem = it },
+            onDismiss = { showFlyersDialog = false }
+        )
     }
 
     selectedDetailItem?.let { detailItem ->
@@ -522,6 +571,8 @@ fun CustomerMenuScreen(
             item = detailItem,
             qtyMap = qtyMap,
             onAddToCart = onAddMenuItem,
+            onIncrementItem = onIncrementItem,
+            onDecrementItem = onDecrementItem,
             onDismiss = { selectedDetailItem = null }
         )
     }
@@ -532,7 +583,9 @@ private fun HotDealItemCard(
     deal: MenuItem,
     quantityInCart: Int,
     onCardClick: () -> Unit,
-    onAddDeal: () -> Unit
+    onAddDeal: () -> Unit,
+    onIncrementDeal: () -> Unit,
+    onDecrementDeal: () -> Unit
 ) {
     val colors = EneTheme.colors
 
@@ -545,7 +598,7 @@ private fun HotDealItemCard(
         ),
         shadowElevation = if (colors.isDark) 0.dp else 2.dp,
         modifier = Modifier
-            .width(262.dp)
+            .width(282.dp)
             .testTag("deal_card_${deal.id}")
             .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onCardClick)
@@ -564,34 +617,45 @@ private fun HotDealItemCard(
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(9.dp)
         ) {
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = deal.accentColor.copy(alpha = if (colors.isDark) 0.22f else 0.14f)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = deal.accentColor.copy(alpha = if (colors.isDark) 0.22f else 0.14f)
+                ) {
+                    Text(
+                        text = deal.tag.uppercase(),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 10.sp
+                        ),
+                        color = colors.amberSoft,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    )
+                }
                 Text(
-                    text = deal.tag.uppercase(),
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 10.sp
-                    ),
-                    color = colors.amberSoft,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                    text = "Details",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = colors.textMuted
                 )
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = deal.name,
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
                     color = colors.textPrimary,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
                     text = deal.description,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
                     color = colors.textSecondary,
-                    maxLines = 2,
+                    maxLines = 3,
                     minLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -611,28 +675,81 @@ private fun HotDealItemCard(
                     color = colors.amberBright
                 )
 
-                Button(
-                    onClick = onAddDeal,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colors.amber,
-                        contentColor = colors.onAmber
-                    ),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                    modifier = Modifier
-                        .height(44.dp)
-                        .testTag("add_deal_${deal.id}")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.ShoppingBag,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text = if (quantityInCart > 0) "Added ($quantityInCart)" else "Add Deal",
-                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold)
-                    )
+                if (quantityInCart == 0) {
+                    Button(
+                        onClick = onAddDeal,
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colors.amber,
+                            contentColor = colors.onAmber
+                        ),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+                        modifier = Modifier
+                            .height(44.dp)
+                            .testTag("add_deal_${deal.id}")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ShoppingBag,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                        Text(
+                            text = "Add Deal",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold)
+                        )
+                    }
+                } else {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = colors.surfaceElevated,
+                            border = BorderStroke(1.dp, colors.border),
+                            modifier = Modifier
+                                .size(44.dp)
+                                .testTag("deal_minus_${deal.id}")
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(onClick = onDecrementDeal)
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Remove,
+                                    contentDescription = "Remove one ${deal.name}",
+                                    tint = colors.textPrimary,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = "$quantityInCart",
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontFamily = JetBrainsMono,
+                                fontWeight = FontWeight.ExtraBold
+                            ),
+                            color = colors.textPrimary
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = colors.amber,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .testTag("deal_plus_${deal.id}")
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable(onClick = onIncrementDeal)
+                        ) {
+                            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Add,
+                                    contentDescription = "Add one ${deal.name}",
+                                    tint = colors.onAmber,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -677,7 +794,7 @@ private fun CustomerMenuItemCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
+                verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Box(
@@ -697,20 +814,20 @@ private fun CustomerMenuItemCard(
 
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = item.name,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = colors.textPrimary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
+                    Text(
+                        text = item.name,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            lineHeight = 20.sp
+                        ),
+                        color = colors.textPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+
+                    if (item.tag.isNotBlank()) {
                         Surface(
                             shape = RoundedCornerShape(6.dp),
                             color = colors.surfaceElevated
@@ -719,6 +836,8 @@ private fun CustomerMenuItemCard(
                                 text = item.tag,
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                                 color = colors.textSecondary,
+                                maxLines = 1,
+                                softWrap = false,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                             )
                         }
@@ -727,9 +846,9 @@ private fun CustomerMenuItemCard(
                     if (item.description.isNotBlank()) {
                         Text(
                             text = item.description,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
                             color = colors.textSecondary,
-                            maxLines = 2,
+                            maxLines = 3,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -746,7 +865,7 @@ private fun CustomerMenuItemCard(
                     }
                 }
 
-                // Single-price Add / Stepper
+                // Single-price Add / Stepper (- [qty] +)
                 if (variants.isEmpty()) {
                     if (singleQty == 0) {
                         Button(
@@ -777,6 +896,7 @@ private fun CustomerMenuItemCard(
                                 border = BorderStroke(1.dp, colors.border),
                                 modifier = Modifier
                                     .size(48.dp)
+                                    .testTag("customer_minus_${item.id}")
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable { onDecrement(item.id) }
                             ) {
@@ -797,6 +917,7 @@ private fun CustomerMenuItemCard(
                                 color = colors.amber,
                                 modifier = Modifier
                                     .size(48.dp)
+                                    .testTag("customer_plus_${item.id}")
                                     .clip(RoundedCornerShape(12.dp))
                                     .clickable { onIncrement(item.id) }
                             ) {
@@ -809,7 +930,7 @@ private fun CustomerMenuItemCard(
                 }
             }
 
-            // Multi-Size Selector Pills (S / M / L / XL / F1 / F2)
+            // Multi-Size Selector Pills (S / M / L / XL / F1 / F2) with inline - / + when in cart
             if (variants.isNotEmpty()) {
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -832,138 +953,67 @@ private fun CustomerMenuItemCard(
                                 .clickable { onAdd(variant) }
                         ) {
                             Row(
-                                modifier = Modifier.padding(horizontal = 12.dp),
+                                modifier = Modifier.padding(horizontal = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Text(
                                     text = variant.label,
                                     style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                    color = if (vQty > 0) colors.onAmber else colors.textPrimary
+                                    color = if (vQty > 0) colors.onAmber else colors.textPrimary,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                                 Text(
                                     text = "Rs.${variant.pricePkr}",
                                     style = MaterialTheme.typography.labelMedium.copy(fontFamily = JetBrainsMono),
-                                    color = if (vQty > 0) colors.onAmber else colors.amberSoft
+                                    color = if (vQty > 0) colors.onAmber else colors.amberSoft,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                                 if (vQty > 0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(26.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.onAmber.copy(alpha = 0.18f))
+                                            .clickable { onDecrement(vKey) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Remove,
+                                            contentDescription = "Decrease ${variant.label}",
+                                            tint = colors.onAmber,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
                                     Text(
-                                        text = "×$vQty",
+                                        text = "$vQty",
                                         style = MaterialTheme.typography.labelSmall.copy(
                                             fontFamily = JetBrainsMono,
                                             fontWeight = FontWeight.ExtraBold
                                         ),
                                         color = colors.onAmber
                                     )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(26.dp)
+                                            .clip(CircleShape)
+                                            .background(colors.onAmber.copy(alpha = 0.18f))
+                                            .clickable { onIncrement(vKey) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Add,
+                                            contentDescription = "Increase ${variant.label}",
+                                            tint = colors.onAmber,
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun OfficialFlyersDialog(
-    onDismiss: () -> Unit
-) {
-    val colors = EneTheme.colors
-    var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Promo Deals", "Menu Page 1", "Menu Page 2")
-    val flyerRes = when (selectedTab) {
-        0 -> R.drawable.img_ene_flyer_promo
-        1 -> R.drawable.img_ene_flyer_front
-        else -> R.drawable.img_ene_flyer_back
-    }
-
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
-    ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 20.dp),
-            shape = RoundedCornerShape(22.dp),
-            color = colors.surface,
-            border = BorderStroke(1.dp, colors.amber.copy(alpha = 0.6f))
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = "Official ENE Paper Menu",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                            color = colors.textPrimary
-                        )
-                        Text(
-                            text = "${BrandInfo.TAGLINE} • ${BrandInfo.PHONE}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.amberSoft
-                        )
-                    }
-                    IconButton(onClick = onDismiss) {
-                        Icon(
-                            imageVector = Icons.Rounded.Close,
-                            contentDescription = "Close flyers",
-                            tint = colors.textSecondary
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    tabs.forEachIndexed { idx, label ->
-                        val active = selectedTab == idx
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = if (active) colors.amber else colors.bg,
-                            border = BorderStroke(1.dp, if (active) colors.amberBright else colors.border),
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(42.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable { selectedTab = idx }
-                        ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(
-                                    text = label,
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = if (active) colors.onAmber else colors.textSecondary,
-                                    maxLines = 1
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    Image(
-                        painter = painterResource(id = flyerRes),
-                        contentDescription = "Official ENE ${tabs[selectedTab]}",
-                        contentScale = ContentScale.FillWidth,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                    )
                 }
             }
         }

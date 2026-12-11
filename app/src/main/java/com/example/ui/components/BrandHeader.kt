@@ -1,5 +1,9 @@
 package com.example.ui.components
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -21,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LocationOn
+import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -32,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -42,6 +48,49 @@ import com.example.R
 import com.example.model.BrandInfo
 import com.example.ui.theme.EneTheme
 
+private const val ENE_WHATSAPP_E164 = "923040231684"
+private const val ENE_PHONE_DIAL = "03040231684"
+
+/**
+ * Opens ENE - Eat & Earn contact cleanly via WhatsApp if installed,
+ * falling back to Android's Phone Dialer (no CALL_PHONE permission required).
+ */
+fun openRestaurantContact(context: Context) {
+    val waUri = Uri.parse("https://wa.me/$ENE_WHATSAPP_E164")
+    val waAttempts = listOf(
+        Intent(Intent.ACTION_VIEW, waUri).apply { setPackage("com.whatsapp") },
+        Intent(Intent.ACTION_VIEW, waUri).apply { setPackage("com.whatsapp.w4b") }
+    )
+    for (intent in waAttempts) {
+        try {
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(intent)
+            return
+        } catch (_: ActivityNotFoundException) {
+            // Try next option
+        } catch (_: Exception) {
+            // Try next option
+        }
+    }
+
+    try {
+        val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:$ENE_PHONE_DIAL")).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(dialIntent)
+    } catch (_: Exception) {
+        try {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, waUri).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            )
+        } catch (_: Exception) {
+            // Ignore if no handler exists
+        }
+    }
+}
+
 @Composable
 fun CustomerHeader(
     isDarkTheme: Boolean,
@@ -49,6 +98,7 @@ fun CustomerHeader(
     modifier: Modifier = Modifier
 ) {
     val colors = EneTheme.colors
+    val context = LocalContext.current
 
     Box(
         modifier = modifier
@@ -56,7 +106,7 @@ fun CustomerHeader(
             .background(colors.bgDeep)
     ) {
         Image(
-            painter = painterResource(id = R.drawable.img_ene_fastfood_hero_1796913385210),
+            painter = painterResource(id = R.drawable.img_ene_feast_hero_1796989896270),
             contentDescription = null,
             contentScale = ContentScale.Crop,
             alpha = if (colors.isDark) 0.22f else 0.08f,
@@ -90,7 +140,7 @@ fun CustomerHeader(
             ) {
                 EneLogoBadge()
                 Spacer(modifier = Modifier.width(10.dp))
-                Column {
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(
                         text = BrandInfo.NAME,
                         style = MaterialTheme.typography.titleLarge.copy(
@@ -108,18 +158,37 @@ fun CustomerHeader(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .clickable { openRestaurantContact(context) }
+                            .padding(vertical = 2.dp)
+                            .testTag("header_phone_contact_button")
+                    ) {
                         Icon(
                             imageVector = Icons.Rounded.LocationOn,
                             contentDescription = null,
                             tint = colors.amberSoft,
                             modifier = Modifier.size(12.dp)
                         )
-                        Spacer(modifier = Modifier.width(2.dp))
                         Text(
-                            text = "Hari Singh Pul • ${BrandInfo.PHONE}",
+                            text = "Hari Singh Pul •",
                             style = MaterialTheme.typography.labelSmall,
                             color = colors.textSecondary,
+                            maxLines = 1
+                        )
+                        Icon(
+                            imageVector = Icons.Rounded.Phone,
+                            contentDescription = "Contact Eat & Earn on WhatsApp or Phone",
+                            tint = colors.amberBright,
+                            modifier = Modifier.size(11.dp)
+                        )
+                        Text(
+                            text = BrandInfo.PHONE,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = colors.amberBright,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )

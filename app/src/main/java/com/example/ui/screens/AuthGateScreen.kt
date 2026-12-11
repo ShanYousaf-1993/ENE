@@ -50,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -59,6 +60,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.model.BrandInfo
+import com.example.ui.components.openRestaurantContact
 import com.example.ui.theme.EneTheme
 import com.example.ui.theme.JetBrainsMono
 import com.example.viewmodel.AuthMode
@@ -77,6 +79,7 @@ fun AuthGateScreen(
     modifier: Modifier = Modifier
 ) {
     val colors = EneTheme.colors
+    val context = LocalContext.current
     val isLoginMode = state.mode == AuthMode.LOGIN
     val canContinue = state.fullName.trim().isNotEmpty() &&
         state.phone.trim().isNotEmpty()
@@ -181,7 +184,11 @@ fun AuthGateScreen(
                         Surface(
                             shape = RoundedCornerShape(999.dp),
                             color = colors.surface,
-                            border = BorderStroke(1.dp, colors.border)
+                            border = BorderStroke(1.dp, colors.border),
+                            modifier = Modifier
+                                .testTag("auth_phone_contact_button")
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { openRestaurantContact(context) }
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),

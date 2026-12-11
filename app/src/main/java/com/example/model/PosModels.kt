@@ -253,7 +253,9 @@ object DefaultMenuCatalog {
         MenuItem("bev_reg_drink", "Reg Drink", 80, "Chilled", MenuCategory.BEVERAGES, "Chilled regular soft drink", sortOrder = 120),
         MenuItem("bev_1l_drink", "1 Liter Drink", 170, "Chilled", MenuCategory.BEVERAGES, "1 Liter chilled soft drink bottle", sortOrder = 121),
         MenuItem("bev_1_5l_drink", "1.5 Liter Drink", 200, "Chilled", MenuCategory.BEVERAGES, "1.5 Liter chilled family drink bottle", sortOrder = 122),
-        MenuItem("sauce_dip", "Dip Sauce / Sp Sauce", 50, "Sauce", MenuCategory.BEVERAGES, "Signature garlic mayo or spicy dip sauce", sortOrder = 123)
+        MenuItem("sauce_dip", "Dip Sauce / Sp Sauce", 50, "Sauce", MenuCategory.BEVERAGES, "Signature garlic mayo or spicy dip sauce", sortOrder = 123),
+        MenuItem("sauce_garlic_mayo", "Garlic Mayo Sauce", 60, "Sauce", MenuCategory.BEVERAGES, "Creamy house-made garlic mayo dipping sauce", sortOrder = 124),
+        MenuItem("sauce_dynamite", "Dynamite / Chili Sauce", 70, "Sauce", MenuCategory.BEVERAGES, "Tangy fiery dynamite dipping sauce for burgers, wraps & fries", sortOrder = 125)
     )
 }
 
