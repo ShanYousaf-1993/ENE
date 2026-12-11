@@ -151,7 +151,7 @@ fun EatAndEarnApp(
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, viewModel) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME) {
+            if (event == Lifecycle.Event.ON_START || event == Lifecycle.Event.ON_RESUME) {
                 viewModel.onAppForegrounded()
             }
         }
@@ -196,10 +196,11 @@ fun EatAndEarnApp(
                             state = authState,
                             isDarkTheme = isDarkTheme,
                             onToggleTheme = viewModel::toggleThemeMode,
+                            onSelectMode = viewModel::selectAuthMode,
                             onNameChange = viewModel::updateAuthFullName,
                             onEmailChange = viewModel::updateAuthEmail,
                             onPhoneChange = viewModel::updateAuthPhone,
-                            onSubmitCustomer = viewModel::registerCustomer,
+                            onSubmitAuth = viewModel::submitAuth,
                             modifier = Modifier.padding(innerPadding)
                         )
                     }
@@ -262,6 +263,12 @@ private fun CustomerAppShell(
     lastToastWasError: Boolean
 ) {
     val colors = EneTheme.colors
+
+    LaunchedEffect(currentTab) {
+        if (currentTab == CustomerDestination.MENU) {
+            viewModel.onMenuEntered()
+        }
+    }
 
     BackHandler(enabled = currentTab != CustomerDestination.MENU) {
         onSelectTab(CustomerDestination.MENU)

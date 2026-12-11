@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.GoogleSheetsApi
 import com.example.data.SheetPayload
+import com.example.data.UserLoginPayload
 import com.example.data.UserRegistrationPayload
 import com.example.model.PkrFormatter
 import org.json.JSONObject
@@ -25,14 +26,16 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `sheet payload serializes exact required json keys`() {
+    fun `sheet payload serializes exact required json keys with linked customerId and phone`() {
         val payload = SheetPayload(
             type = "Sale",
             orderType = "Delivery",
             customerOrCategory = "Bilal (0304-0231684)",
             itemsOrDescription = "2x Zinger Burger",
             paymentMethod = "Cash",
-            amount = 700L
+            amount = 700L,
+            customerId = "1001",
+            phone = "03040231684"
         )
         val json = JSONObject(payload.toJsonString())
         assertEquals("Sale", json.getString("type"))
@@ -41,6 +44,8 @@ class ExampleRobolectricTest {
         assertEquals("2x Zinger Burger", json.getString("itemsOrDescription"))
         assertEquals("Cash", json.getString("paymentMethod"))
         assertEquals(700L, json.getLong("amount"))
+        assertEquals("1001", json.getString("customerId"))
+        assertEquals("03040231684", json.getString("phone"))
     }
 
     @Test
@@ -54,6 +59,18 @@ class ExampleRobolectricTest {
         assertEquals("registerUser", json.getString("action"))
         assertEquals("03040231684", json.getString("phone"))
         assertEquals("Faisalabad, Pakistan", json.getString("city"))
+    }
+
+    @Test
+    fun `user login payload serializes loginUser action and preserves leading zeros`() {
+        val payload = UserLoginPayload(
+            name = "Bilal Ahmed",
+            phone = "03040231684"
+        )
+        val json = JSONObject(payload.toJsonString())
+        assertEquals("loginUser", json.getString("action"))
+        assertEquals("Bilal Ahmed", json.getString("name"))
+        assertEquals("03040231684", json.getString("phone"))
     }
 
     @Test

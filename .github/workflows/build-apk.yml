@@ -99,6 +99,9 @@ jobs:
           if [ -n "$BUILD_TOOLS_DIR" ] && [ -x "$BUILD_TOOLS_DIR/apksigner" ]; then
             "$BUILD_TOOLS_DIR/apksigner" verify --print-certs --verbose "$APK_PATH"
           fi
+          if [ -n "$BUILD_TOOLS_DIR" ] && [ -x "$BUILD_TOOLS_DIR/aapt2" ]; then
+            "$BUILD_TOOLS_DIR/aapt2" dump badging "$APK_PATH" | grep -E "package:|launchable-activity:"
+          fi
           cp "$APK_PATH" ENE-latest.apk
           ls -lh ENE-latest.apk
 

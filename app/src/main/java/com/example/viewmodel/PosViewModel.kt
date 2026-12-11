@@ -40,12 +40,19 @@ data class ToastMessage(
     val isError: Boolean = false
 )
 
+enum class AuthMode {
+    LOGIN,
+    SIGN_UP
+}
+
 data class AuthUiState(
+    val mode: AuthMode = AuthMode.LOGIN,
     val fullName: String = "",
     val email: String = "",
     val phone: String = "",
     val isSubmitting: Boolean = false,
-    val validationError: String? = null
+    val validationError: String? = null,
+    val showSwitchToLoginAction: Boolean = false
 )
 
 data class CustomerOrderUiState(
@@ -99,7 +106,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         initialValue = DefaultMenuCatalog.items
     )
 
-    private val _authState = MutableStateFlow(AuthUiState())
+    private val _authState = MutableStateFlow(AuthUiState(mode = AuthMode.LOGIN))
     val authState: StateFlow<AuthUiState> = _authState.asStateFlow()
 
     private val _customerOrderState = MutableStateFlow(CustomerOrderUiState())
@@ -142,6 +149,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
     private var menuRefreshJob: Job? = null
     private var updateCheckJob: Job? = null
     private var lastForegroundRefreshMillis: Long = 0L
+    private var lastMenuRefreshMillis: Long = 0L
     private var dismissedUpdateVersionCodeInSession: Int = 0
 
     init {
@@ -149,12 +157,35 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Called automatically whenever the app launches or resumes into the foreground (ON_RESUME).
-     * Refreshes live menu/deals/PKR prices (?action=menu) and appConfig update check
-     * (?action=appConfig&app=customer) without requiring any manual pull-to-refresh.
+     * Called automatically whenever the app launches or resumes into the foreground (ON_START / ON_RESUME).
+     * Immediately fetches live menu/deals/PKR prices (?action=menu) and appConfig update check
+     * (?action=appConfig&app=customer) without requiring any manual refresh.
      */
     fun onAppForegrounded() {
         refreshLiveDataFromSheets(force = false)
+    }
+
+    /**
+     * Called automatically whenever the customer enters or switches back to the Menu screen.
+     * Ensures Google Sheet menu/price changes are reflected immediately when online.
+     */
+    fun onMenuEntered() {
+        refreshMenuOnlyFromSheets(force = false)
+    }
+
+    private fun refreshMenuOnlyFromSheets(force: Boolean) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastMenuRefreshMillis < FOREGROUND_REFRESH_DEBOUNCE_MS) {
+            return
+        }
+        lastMenuRefreshMillis = now
+
+        if (menuRefreshJob?.isActive != true) {
+            menuRefreshJob = viewModelScope.launch {
+                repository.seedMenuIfEmpty()
+                repository.refreshMenuSilentlyFromSheets()
+            }
+        }
     }
 
     private fun refreshLiveDataFromSheets(force: Boolean) {
@@ -164,12 +195,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         }
         lastForegroundRefreshMillis = now
 
-        if (menuRefreshJob?.isActive != true) {
-            menuRefreshJob = viewModelScope.launch {
-                repository.seedMenuIfEmpty()
-                repository.refreshMenuSilentlyFromSheets()
-            }
-        }
+        refreshMenuOnlyFromSheets(force = true)
 
         if (updateCheckJob?.isActive != true) {
             updateCheckJob = viewModelScope.launch {
@@ -194,7 +220,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     companion object {
-        private const val FOREGROUND_REFRESH_DEBOUNCE_MS = 3_000L
+        private const val FOREGROUND_REFRESH_DEBOUNCE_MS = 1_500L
     }
 
     fun onUpdateNowClicked() {
@@ -223,18 +249,116 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    // --- Customer Registration / Sign In ---
+    // --- Customer Login (default) & Sign Up ---
+
+    fun selectAuthMode(mode: AuthMode) {
+        _authState.update {
+            it.copy(
+                mode = mode,
+                validationError = null,
+                showSwitchToLoginAction = false
+            )
+        }
+    }
 
     fun updateAuthFullName(value: String) {
-        _authState.update { it.copy(fullName = value, validationError = null) }
+        _authState.update {
+            it.copy(
+                fullName = value,
+                validationError = null,
+                showSwitchToLoginAction = false
+            )
+        }
     }
 
     fun updateAuthEmail(value: String) {
-        _authState.update { it.copy(email = value, validationError = null) }
+        _authState.update {
+            it.copy(
+                email = value,
+                validationError = null,
+                showSwitchToLoginAction = false
+            )
+        }
     }
 
     fun updateAuthPhone(value: String) {
-        _authState.update { it.copy(phone = value, validationError = null) }
+        _authState.update {
+            it.copy(
+                phone = value,
+                validationError = null,
+                showSwitchToLoginAction = false
+            )
+        }
+    }
+
+    fun submitAuth() {
+        when (_authState.value.mode) {
+            AuthMode.LOGIN -> loginCustomer()
+            AuthMode.SIGN_UP -> registerCustomer()
+        }
+    }
+
+    fun loginCustomer() {
+        val state = _authState.value
+        if (state.isSubmitting) return
+
+        val name = state.fullName.trim()
+        // Keep phone strictly as String so leading zeros (e.g. 0304...) are preserved
+        val phone = state.phone.trim()
+        val phoneDigits = phone.filter { it.isDigit() }
+
+        if (name.length < 2) {
+            _authState.update {
+                it.copy(
+                    validationError = "Please enter your full name",
+                    showSwitchToLoginAction = false
+                )
+            }
+            return
+        }
+        if (phoneDigits.isBlank()) {
+            _authState.update {
+                it.copy(
+                    validationError = "Mobile / WhatsApp number is required",
+                    showSwitchToLoginAction = false
+                )
+            }
+            return
+        }
+        if (phoneDigits.length < 10) {
+            _authState.update {
+                it.copy(
+                    validationError = "Enter a valid Mobile / WhatsApp number (e.g. 0304-0231684)",
+                    showSwitchToLoginAction = false
+                )
+            }
+            return
+        }
+
+        viewModelScope.launch {
+            _authState.update {
+                it.copy(
+                    isSubmitting = true,
+                    validationError = null,
+                    showSwitchToLoginAction = false
+                )
+            }
+            val outcome = repository.loginCustomer(name = name, phone = phone)
+            if (outcome.profile != null) {
+                _authState.value = AuthUiState(mode = AuthMode.LOGIN)
+                refreshLiveDataFromSheets(force = true)
+                emitToast(outcome.message, isError = false)
+            } else {
+                _authState.update {
+                    it.copy(
+                        isSubmitting = false,
+                        validationError = outcome.message,
+                        showSwitchToLoginAction = false
+                    )
+                }
+                emitToast(outcome.message, isError = true)
+            }
+        }
     }
 
     fun registerCustomer() {
@@ -248,42 +372,81 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         val phoneDigits = phone.filter { it.isDigit() }
 
         if (name.length < 2) {
-            _authState.update { it.copy(validationError = "Please enter your full name") }
+            _authState.update {
+                it.copy(
+                    validationError = "Please enter your full name",
+                    showSwitchToLoginAction = false
+                )
+            }
             return
         }
         if (phoneDigits.isBlank()) {
-            _authState.update { it.copy(validationError = "Mobile / WhatsApp number is required") }
+            _authState.update {
+                it.copy(
+                    validationError = "Mobile / WhatsApp number is required",
+                    showSwitchToLoginAction = false
+                )
+            }
             return
         }
         if (phoneDigits.length < 10) {
             _authState.update {
-                it.copy(validationError = "Enter a valid Mobile / WhatsApp number (e.g. 0304-0231684)")
+                it.copy(
+                    validationError = "Enter a valid Mobile / WhatsApp number (e.g. 0304-0231684)",
+                    showSwitchToLoginAction = false
+                )
             }
             return
         }
         if (email.isNotBlank() && !Patterns.EMAIL_ADDRESS.matcher(email).matches()) {
-            _authState.update { it.copy(validationError = "Please enter a valid email address or leave it blank") }
+            _authState.update {
+                it.copy(
+                    validationError = "Please enter a valid email address or leave it blank",
+                    showSwitchToLoginAction = false
+                )
+            }
             return
         }
 
         viewModelScope.launch {
-            _authState.update { it.copy(isSubmitting = true, validationError = null) }
-            val outcome = repository.registerCustomer(name = name, email = email, phone = phone)
             _authState.update {
                 it.copy(
-                    isSubmitting = false,
-                    fullName = "",
-                    email = "",
-                    phone = ""
+                    isSubmitting = true,
+                    validationError = null,
+                    showSwitchToLoginAction = false
                 )
             }
-            emitToast(outcome.message, isError = outcome.isError)
+            val outcome = repository.registerCustomer(name = name, email = email, phone = phone)
+            if (outcome.isAlreadyRegistered) {
+                _authState.update {
+                    it.copy(
+                        isSubmitting = false,
+                        validationError = "This customer is already registered",
+                        showSwitchToLoginAction = true
+                    )
+                }
+                emitToast("This customer is already registered", isError = true)
+            } else if (outcome.profile != null) {
+                _authState.value = AuthUiState(mode = AuthMode.LOGIN)
+                refreshLiveDataFromSheets(force = true)
+                emitToast(outcome.message, isError = false)
+            } else {
+                _authState.update {
+                    it.copy(
+                        isSubmitting = false,
+                        validationError = outcome.message,
+                        showSwitchToLoginAction = false
+                    )
+                }
+                emitToast(outcome.message, isError = true)
+            }
         }
     }
 
     fun logoutCustomer() {
         viewModelScope.launch {
             _customerOrderState.value = CustomerOrderUiState()
+            _authState.value = AuthUiState(mode = AuthMode.LOGIN)
             repository.logoutCustomer()
             emitToast("Signed out")
         }
@@ -383,7 +546,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
 
             val profile = customerProfile.value
             val now = System.currentTimeMillis()
-            val orderId = generateOrderId("ENE", now)
+            val customerId = profile?.customerId.orEmpty()
             val customerName = profile?.name?.ifBlank { "Customer" } ?: "Customer"
             val phone = profile?.phone.orEmpty()
             val address = state.deliveryAddress.trim()
@@ -400,8 +563,8 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
             val grandTotal = state.grandTotalPkr
             val cartSnapshot = state.cartItems.toList()
 
-            val record = LedgerRecord(
-                id = orderId,
+            val pendingRecord = LedgerRecord(
+                id = "",
                 type = "Sale",
                 orderType = state.orderType.label,
                 customerOrCategory = customerLabel,
@@ -414,7 +577,12 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
                 discountPkr = 0L
             )
 
-            val outcome = repository.saveTransaction(record)
+            val outcome = repository.saveTransaction(
+                record = pendingRecord,
+                customerId = customerId,
+                phone = phone
+            )
+            val finalOrderId = outcome.record.id
 
             _customerOrderState.update {
                 it.copy(
@@ -424,7 +592,8 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
             }
 
             _activeReceipt.value = ReceiptData(
-                orderId = orderId,
+                orderId = finalOrderId,
+                customerId = customerId,
                 orderType = state.orderType.label,
                 customerOrTable = customerLabel,
                 customerPhone = phone,
@@ -439,8 +608,8 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
             )
 
             emitToast(
-                if (outcome.syncedToSheets) "Order #$orderId confirmed! Eat & Earn is preparing it."
-                else "Order #$orderId saved! Tap Share on WhatsApp to confirm instantly.",
+                if (outcome.syncedToSheets) "Order #$finalOrderId confirmed! Eat & Earn is preparing it."
+                else "Order #$finalOrderId saved! Tap Share on WhatsApp to confirm instantly.",
                 isError = false
             )
         }
@@ -450,6 +619,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         if (!record.isSale) return
         _activeReceipt.value = ReceiptData(
             orderId = record.id,
+            customerId = customerProfile.value?.customerId.orEmpty(),
             orderType = record.orderType,
             customerOrTable = record.customerOrCategory,
             customerPhone = record.customerPhone,
@@ -466,11 +636,6 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
 
     fun dismissReceiptModal() {
         _activeReceipt.value = null
-    }
-
-    private fun generateOrderId(prefix: String, millis: Long): String {
-        val shortNum = ((millis / 1000L) % 10000L).toString().padStart(4, '0')
-        return "$prefix-$shortNum"
     }
 
     private fun emitToast(text: String, isError: Boolean = false) {

@@ -21,19 +21,23 @@ class SettingsStore(private val context: Context) {
 
     private val appRoleKey = stringPreferencesKey("app_role")
 
+    private val customerIdKey = stringPreferencesKey("customer_id")
     private val customerNameKey = stringPreferencesKey("customer_name")
     private val customerEmailKey = stringPreferencesKey("customer_email")
     private val customerPhoneKey = stringPreferencesKey("customer_phone")
     private val customerRegisteredAtKey = longPreferencesKey("customer_registered_at")
     private val customerSyncedKey = booleanPreferencesKey("customer_synced")
+
     private val isDarkThemeKey = booleanPreferencesKey("is_dark_theme")
     private val dismissedUpdateVersionCodeKey = intPreferencesKey("dismissed_update_version_code")
+    private val nextOfflineOrderSeqKey = intPreferencesKey("next_offline_order_seq")
 
     val isDarkThemeFlow: Flow<Boolean> = context.eneDataStore.data.map { prefs ->
         prefs[isDarkThemeKey] ?: true
     }
 
     val customerProfileFlow: Flow<CustomerProfile?> = context.eneDataStore.data.map { prefs ->
+        val customerId = prefs[customerIdKey].orEmpty().trim()
         val name = prefs[customerNameKey].orEmpty().trim()
         val email = prefs[customerEmailKey].orEmpty().trim()
         val phone = prefs[customerPhoneKey].orEmpty().trim()
@@ -41,6 +45,7 @@ class SettingsStore(private val context: Context) {
             null
         } else {
             CustomerProfile(
+                customerId = customerId,
                 name = name.ifBlank { "Valued Customer" },
                 email = email,
                 phone = phone,
@@ -53,7 +58,7 @@ class SettingsStore(private val context: Context) {
     val appRoleFlow: Flow<AppRole> = context.eneDataStore.data.map { prefs ->
         val raw = prefs[appRoleKey]
         if (raw == AppRole.CUSTOMER.name) {
-            val hasCustomer = !prefs[customerPhoneKey].isNullOrBlank() || !prefs[customerNameKey].isNullOrBlank()
+            val hasCustomer = !prefs[customerPhoneKey].isNullOrBlank() && !prefs[customerNameKey].isNullOrBlank()
             if (hasCustomer) AppRole.CUSTOMER else AppRole.AUTH
         } else {
             AppRole.AUTH
@@ -62,6 +67,7 @@ class SettingsStore(private val context: Context) {
 
     suspend fun saveCustomerProfileAndEnterCustomerMode(profile: CustomerProfile) {
         context.eneDataStore.edit { prefs ->
+            prefs[customerIdKey] = profile.customerId
             prefs[customerNameKey] = profile.name
             prefs[customerEmailKey] = profile.email
             prefs[customerPhoneKey] = profile.phone
@@ -73,6 +79,7 @@ class SettingsStore(private val context: Context) {
 
     suspend fun clearCustomerSession() {
         context.eneDataStore.edit { prefs ->
+            prefs.remove(customerIdKey)
             prefs.remove(customerNameKey)
             prefs.remove(customerEmailKey)
             prefs.remove(customerPhoneKey)
@@ -96,5 +103,27 @@ class SettingsStore(private val context: Context) {
         context.eneDataStore.edit { prefs ->
             prefs[dismissedUpdateVersionCodeKey] = versionCode
         }
+    }
+
+    suspend fun syncNextOrderSeqFromBackend(backendOrderId: String) {
+        val numericId = backendOrderId.filter { it.isDigit() }.toIntOrNull() ?: return
+        if (numericId < 1001) return
+        context.eneDataStore.edit { prefs ->
+            val currentNext = prefs[nextOfflineOrderSeqKey] ?: 1001
+            val candidateNext = numericId + 1
+            if (candidateNext > currentNext) {
+                prefs[nextOfflineOrderSeqKey] = candidateNext
+            }
+        }
+    }
+
+    suspend fun allocateOfflineSequentialOrderId(): String {
+        var allocated = 1001
+        context.eneDataStore.edit { prefs ->
+            val currentNext = (prefs[nextOfflineOrderSeqKey] ?: 1001).coerceAtLeast(1001)
+            allocated = currentNext
+            prefs[nextOfflineOrderSeqKey] = currentNext + 1
+        }
+        return allocated.toString()
     }
 }

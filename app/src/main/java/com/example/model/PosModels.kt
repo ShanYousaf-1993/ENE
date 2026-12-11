@@ -43,6 +43,7 @@ enum class AppRole {
 }
 
 data class CustomerProfile(
+    val customerId: String = "",
     val name: String,
     val email: String,
     val phone: String,
@@ -285,6 +286,7 @@ data class LedgerRecord(
 
 data class ReceiptData(
     val orderId: String,
+    val customerId: String = "",
     val orderType: String,
     val customerOrTable: String,
     val customerPhone: String,

@@ -339,8 +339,9 @@ fun CustomerCartScreen(
                                     .padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
+                                val idSuffix = if (profile.customerId.isNotBlank()) " (ID #${profile.customerId})" else ""
                                 Text(
-                                    text = "Ordering as: ${profile.name}",
+                                    text = "Ordering as: ${profile.name}$idSuffix",
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                     color = colors.textPrimary
                                 )
@@ -608,8 +609,18 @@ fun CustomerOrdersProfileScreen(
                                         tint = colors.emerald,
                                         modifier = Modifier.size(13.dp)
                                     )
+                                    val memberBase = if (profile?.isSyncedToUsersSheet == true) {
+                                        "Verified Eat & Earn Member"
+                                    } else {
+                                        "Eat & Earn Member"
+                                    }
+                                    val memberLabel = if (!profile?.customerId.isNullOrBlank()) {
+                                        "$memberBase • ID #${profile!!.customerId}"
+                                    } else {
+                                        memberBase
+                                    }
                                     Text(
-                                        text = if (profile?.isSyncedToUsersSheet == true) "Verified Eat & Earn Member" else "Eat & Earn Member",
+                                        text = memberLabel,
                                         style = MaterialTheme.typography.labelSmall,
                                         color = colors.emerald
                                     )

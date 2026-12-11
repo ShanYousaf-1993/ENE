@@ -23,23 +23,26 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Login
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.LocalFireDepartment
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.Phone
-import androidx.compose.material.icons.rounded.RestaurantMenu
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +61,7 @@ import com.example.R
 import com.example.model.BrandInfo
 import com.example.ui.theme.EneTheme
 import com.example.ui.theme.JetBrainsMono
+import com.example.viewmodel.AuthMode
 import com.example.viewmodel.AuthUiState
 
 @Composable
@@ -65,13 +69,15 @@ fun AuthGateScreen(
     state: AuthUiState,
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
+    onSelectMode: (AuthMode) -> Unit,
     onNameChange: (String) -> Unit,
     onEmailChange: (String) -> Unit,
     onPhoneChange: (String) -> Unit,
-    onSubmitCustomer: () -> Unit,
+    onSubmitAuth: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = EneTheme.colors
+    val isLoginMode = state.mode == AuthMode.LOGIN
     val canContinue = state.fullName.trim().isNotEmpty() &&
         state.phone.trim().isNotEmpty()
 
@@ -225,7 +231,7 @@ fun AuthGateScreen(
                 }
             }
 
-            // Strictly Customer-Only Registration / Sign In Card
+            // Strictly Customer-Only Login (Default) & Sign Up Card
             Surface(
                 shape = RoundedCornerShape(24.dp),
                 color = colors.surface,
@@ -241,14 +247,47 @@ fun AuthGateScreen(
                         .padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
+                    // Mode Switcher: Login (Default) | Sign Up
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = colors.bg,
+                        border = BorderStroke(1.dp, colors.border)
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            AuthModeSegment(
+                                label = "Login",
+                                selected = isLoginMode,
+                                onClick = { onSelectMode(AuthMode.LOGIN) },
+                                tag = "auth_mode_login_tab",
+                                modifier = Modifier.weight(1f)
+                            )
+                            AuthModeSegment(
+                                label = "Sign Up",
+                                selected = !isLoginMode,
+                                onClick = { onSelectMode(AuthMode.SIGN_UP) },
+                                tag = "auth_mode_signup_tab",
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
-                            text = "Customer Registration / Sign In",
+                            text = if (isLoginMode) "Customer Login" else "Create Customer Account",
                             style = MaterialTheme.typography.titleLarge,
                             color = colors.textPrimary
                         )
                         Text(
-                            text = "Enter your details to explore our fresh menu, special deals & track your orders.",
+                            text = if (isLoginMode) {
+                                "Sign in with your registered name and mobile number to order."
+                            } else {
+                                "Register once to order fresh food, deals & receive your Customer ID."
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textSecondary
                         )
@@ -295,29 +334,35 @@ fun AuthGateScreen(
                             .testTag("auth_phone_input")
                     )
 
-                    OutlinedTextField(
-                        value = state.email,
-                        onValueChange = onEmailChange,
-                        label = { Text("Email (Optional)") },
-                        placeholder = { Text("name@example.com", color = colors.textMuted) },
-                        leadingIcon = {
-                            Icon(
-                                imageVector = Icons.Rounded.Email,
-                                contentDescription = null,
-                                tint = colors.amberSoft
-                            )
-                        },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
-                        shape = RoundedCornerShape(14.dp),
-                        colors = authFieldColors(),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("auth_email_input")
-                    )
+                    if (!isLoginMode) {
+                        OutlinedTextField(
+                            value = state.email,
+                            onValueChange = onEmailChange,
+                            label = { Text("Email (Optional)") },
+                            placeholder = { Text("name@example.com", color = colors.textMuted) },
+                            leadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Rounded.Email,
+                                    contentDescription = null,
+                                    tint = colors.amberSoft
+                                )
+                            },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                            shape = RoundedCornerShape(14.dp),
+                            colors = authFieldColors(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("auth_email_input")
+                        )
+                    }
 
                     Text(
-                        text = "Full Name and Mobile / WhatsApp Number are required. Email is optional.",
+                        text = if (isLoginMode) {
+                            "Full Name and Mobile / WhatsApp Number are required."
+                        } else {
+                            "Full Name and Mobile / WhatsApp Number are required. Email is optional."
+                        },
                         style = MaterialTheme.typography.labelSmall,
                         color = colors.textMuted
                     )
@@ -326,21 +371,51 @@ fun AuthGateScreen(
                         Surface(
                             shape = RoundedCornerShape(12.dp),
                             color = colors.coralContainer,
-                            border = BorderStroke(1.dp, colors.coral.copy(alpha = 0.5f))
+                            border = BorderStroke(1.dp, colors.coral.copy(alpha = 0.55f))
                         ) {
-                            Text(
-                                text = state.validationError,
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = colors.coralText,
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp, vertical = 10.dp)
-                            )
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Text(
+                                    text = state.validationError,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                    color = colors.coralText,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+
+                                if (state.showSwitchToLoginAction) {
+                                    OutlinedButton(
+                                        onClick = { onSelectMode(AuthMode.LOGIN) },
+                                        border = BorderStroke(1.dp, colors.amberBright),
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(48.dp)
+                                            .testTag("switch_to_login_from_error_button")
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.Login,
+                                            contentDescription = null,
+                                            tint = colors.amberBright,
+                                            modifier = Modifier.size(18.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = "Switch to Login",
+                                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                            color = colors.amberBright
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
 
                     Button(
-                        onClick = onSubmitCustomer,
+                        onClick = onSubmitAuth,
                         enabled = !state.isSubmitting && canContinue,
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(
@@ -352,7 +427,10 @@ fun AuthGateScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(56.dp)
-                            .testTag("customer_register_submit_button")
+                            .testTag(
+                                if (isLoginMode) "customer_login_submit_button"
+                                else "customer_register_submit_button"
+                            )
                     ) {
                         if (state.isSubmitting) {
                             CircularProgressIndicator(
@@ -362,18 +440,18 @@ fun AuthGateScreen(
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
-                                text = "Signing in...",
+                                text = if (isLoginMode) "Logging in..." else "Registering...",
                                 style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold)
                             )
                         } else {
                             Icon(
-                                imageVector = Icons.Rounded.RestaurantMenu,
+                                imageVector = if (isLoginMode) Icons.AutoMirrored.Rounded.Login else Icons.Rounded.PersonAdd,
                                 contentDescription = null,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Continue to Menu & Deals",
+                                text = if (isLoginMode) "Login to Menu & Deals" else "Sign Up & Continue",
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     fontWeight = FontWeight.ExtraBold,
                                     fontSize = 15.sp
@@ -381,10 +459,65 @@ fun AuthGateScreen(
                             )
                         }
                     }
+
+                    // Helper footer switcher
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isLoginMode) "New to Eat & Earn?" else "Already have an account?",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textSecondary
+                        )
+                        TextButton(
+                            onClick = {
+                                onSelectMode(if (isLoginMode) AuthMode.SIGN_UP else AuthMode.LOGIN)
+                            },
+                            modifier = Modifier.testTag("auth_footer_switch_button")
+                        ) {
+                            Text(
+                                text = if (isLoginMode) "Sign Up" else "Login",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                color = colors.amberBright
+                            )
+                        }
+                    }
                 }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
+        }
+    }
+}
+
+@Composable
+private fun AuthModeSegment(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    tag: String,
+    modifier: Modifier = Modifier
+) {
+    val colors = EneTheme.colors
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = if (selected) colors.amber else Color.Transparent,
+        modifier = modifier
+            .height(48.dp)
+            .testTag(tag)
+            .clip(RoundedCornerShape(10.dp))
+            .clickable(onClick = onClick)
+    ) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold
+                ),
+                color = if (selected) colors.onAmber else colors.textSecondary
+            )
         }
     }
 }

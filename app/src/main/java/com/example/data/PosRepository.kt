@@ -20,10 +20,11 @@ data class SaveOutcome(
 )
 
 data class AuthOutcome(
-    val profile: CustomerProfile,
+    val profile: CustomerProfile?,
     val syncedToUsersSheet: Boolean,
     val message: String,
-    val isError: Boolean
+    val isError: Boolean,
+    val isAlreadyRegistered: Boolean = false
 )
 
 class PosRepository(
@@ -59,77 +60,161 @@ class PosRepository(
         }
     }
 
-    suspend fun registerCustomer(name: String, email: String, phone: String): AuthOutcome {
+    suspend fun loginCustomer(name: String, phone: String): AuthOutcome {
+        val cleanName = name.trim()
+        val cleanPhone = phone.trim()
         val now = System.currentTimeMillis()
-        val payload = UserRegistrationPayload(
-            name = name.trim(),
-            email = email.trim(),
-            phone = phone.trim()
+
+        val apiResult = sheetsApi.loginCustomerInSheets(
+            targetUrl = API_URL,
+            payload = UserLoginPayload(name = cleanName, phone = cleanPhone)
         )
 
-        val synced = if (sheetsApi.isValidConfiguredUrl(API_URL)) {
-            sheetsApi.registerCustomerInSheets(API_URL, payload).isSuccess
-        } else {
-            false
+        val response = apiResult.getOrElse {
+            return AuthOutcome(
+                profile = null,
+                syncedToUsersSheet = false,
+                message = "Unable to connect to Eat & Earn server. Check your internet and try again.",
+                isError = true
+            )
+        }
+
+        if (!response.isSuccess) {
+            return AuthOutcome(
+                profile = null,
+                syncedToUsersSheet = false,
+                message = response.message.ifBlank {
+                    "Account not found for this mobile number. Please Sign Up first."
+                },
+                isError = true
+            )
         }
 
         val profile = CustomerProfile(
-            name = name.trim(),
-            email = email.trim(),
-            phone = phone.trim(),
+            customerId = response.customerId,
+            name = response.name.ifBlank { cleanName },
+            email = response.email,
+            phone = response.phone.ifBlank { cleanPhone },
             registeredAtMillis = now,
-            isSyncedToUsersSheet = synced
+            isSyncedToUsersSheet = true
         )
         settingsStore.saveCustomerProfileAndEnterCustomerMode(profile)
 
-        return if (synced) {
-            AuthOutcome(
-                profile = profile,
-                syncedToUsersSheet = true,
-                message = "Welcome, ${profile.name}! Registered in Eat & Earn.",
-                isError = false
-            )
-        } else {
-            AuthOutcome(
-                profile = profile,
+        val idLabel = if (profile.customerId.isNotBlank()) " (ID #${profile.customerId})" else ""
+        return AuthOutcome(
+            profile = profile,
+            syncedToUsersSheet = true,
+            message = "Welcome back, ${profile.name}$idLabel!",
+            isError = false
+        )
+    }
+
+    suspend fun registerCustomer(name: String, email: String, phone: String): AuthOutcome {
+        val cleanName = name.trim()
+        val cleanEmail = email.trim()
+        val cleanPhone = phone.trim()
+        val now = System.currentTimeMillis()
+
+        val payload = UserRegistrationPayload(
+            name = cleanName,
+            email = cleanEmail,
+            phone = cleanPhone
+        )
+
+        val apiResult = sheetsApi.registerCustomerInSheets(API_URL, payload)
+        val response = apiResult.getOrElse {
+            return AuthOutcome(
+                profile = null,
                 syncedToUsersSheet = false,
-                message = "Welcome, ${profile.name}! Signed in (sync will retry when online).",
-                isError = false
+                message = "Unable to connect to Eat & Earn server. Check your internet and try again.",
+                isError = true
             )
         }
+
+        if (response.isAlreadyRegistered) {
+            return AuthOutcome(
+                profile = null,
+                syncedToUsersSheet = false,
+                message = "This customer is already registered",
+                isError = true,
+                isAlreadyRegistered = true
+            )
+        }
+
+        if (!response.isSuccess) {
+            return AuthOutcome(
+                profile = null,
+                syncedToUsersSheet = false,
+                message = response.message.ifBlank { "Registration failed. Please try again." },
+                isError = true
+            )
+        }
+
+        val profile = CustomerProfile(
+            customerId = response.customerId,
+            name = response.name.ifBlank { cleanName },
+            email = response.email.ifBlank { cleanEmail },
+            phone = response.phone.ifBlank { cleanPhone },
+            registeredAtMillis = now,
+            isSyncedToUsersSheet = true
+        )
+        settingsStore.saveCustomerProfileAndEnterCustomerMode(profile)
+
+        val idLabel = if (profile.customerId.isNotBlank()) " (ID #${profile.customerId})" else ""
+        return AuthOutcome(
+            profile = profile,
+            syncedToUsersSheet = true,
+            message = "Welcome, ${profile.name}$idLabel! Registered in Eat & Earn.",
+            isError = false
+        )
     }
 
     suspend fun logoutCustomer() {
         settingsStore.clearCustomerSession()
     }
 
-    suspend fun saveTransaction(record: LedgerRecord): SaveOutcome {
+    suspend fun saveTransaction(
+        record: LedgerRecord,
+        customerId: String,
+        phone: String
+    ): SaveOutcome {
         val payload = SheetPayload(
             type = record.type,
             orderType = record.orderType,
             customerOrCategory = record.customerOrCategory,
             itemsOrDescription = record.itemsOrDescription,
             paymentMethod = record.paymentMethod,
-            amount = record.amount
+            amount = record.amount,
+            customerId = customerId,
+            phone = phone
         )
 
         val postResult = sheetsApi.postTransaction(API_URL, payload)
-        return if (postResult.isSuccess) {
-            val syncedRecord = record.copy(isSynced = true)
+        val response = postResult.getOrNull()
+
+        return if (response != null && response.isSuccess) {
+            val resolvedOrderId = if (response.orderId.isNotBlank()) {
+                settingsStore.syncNextOrderSeqFromBackend(response.orderId)
+                response.orderId
+            } else {
+                settingsStore.allocateOfflineSequentialOrderId()
+            }
+            val syncedRecord = record.copy(id = resolvedOrderId, isSynced = true)
             dao.upsert(syncedRecord.toEntity())
             SaveOutcome(
                 record = syncedRecord,
                 syncedToSheets = true,
-                message = "Order confirmed & sent to Eat & Earn!",
+                message = "Order #$resolvedOrderId confirmed & sent to Eat & Earn!",
                 isError = false
             )
         } else {
-            val localRecord = record.copy(isSynced = false)
+            val fallbackSeqId = settingsStore.allocateOfflineSequentialOrderId()
+            val localRecord = record.copy(id = fallbackSeqId, isSynced = false)
             dao.upsert(localRecord.toEntity())
             SaveOutcome(
                 record = localRecord,
                 syncedToSheets = false,
-                message = "Order saved locally; tap Share on WhatsApp to confirm instantly.",
+                message = "Order #$fallbackSeqId saved locally; tap Share on WhatsApp to confirm instantly.",
                 isError = false
             )
         }

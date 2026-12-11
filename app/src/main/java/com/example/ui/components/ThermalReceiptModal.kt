@@ -217,6 +217,9 @@ fun ThermalReceiptModal(
                     DashedReceiptDivider()
 
                     ReceiptMetaRow("ORDER ID", "#${receipt.orderId}")
+                    if (receipt.customerId.isNotBlank()) {
+                        ReceiptMetaRow("CUSTOMER ID", "#${receipt.customerId}")
+                    }
                     ReceiptMetaRow("DATE/TIME", PkrFormatter.formatDateTime(receipt.timestampMillis))
                     ReceiptMetaRow("ORDER TYPE", receipt.orderType.uppercase())
                     ReceiptMetaRow("CUSTOMER", receipt.customerOrTable)
@@ -491,6 +494,9 @@ private fun formatReceiptPlainText(receipt: ReceiptData): String {
         appendLine("Order WhatsApp: ${BrandInfo.PHONE}")
         appendLine("------------------------------")
         appendLine("Order ID: #${receipt.orderId}")
+        if (receipt.customerId.isNotBlank()) {
+            appendLine("Customer ID: #${receipt.customerId}")
+        }
         appendLine("Date: ${PkrFormatter.formatDateTime(receipt.timestampMillis)}")
         appendLine("Type: ${receipt.orderType}")
         appendLine("Customer: ${receipt.customerOrTable}")

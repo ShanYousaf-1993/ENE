@@ -1,7 +1,5 @@
 package com.example.ui.components
 
-import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -22,12 +20,19 @@ import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,9 +43,12 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.data.ApkInstallResult
+import com.example.data.ApkUpdateInstaller
 import com.example.data.AppUpdateInfo
 import com.example.ui.theme.EneTheme
 import com.example.ui.theme.JetBrainsMono
+import kotlinx.coroutines.launch
 
 @Composable
 fun AppUpdateDialog(
@@ -50,6 +58,11 @@ fun AppUpdateDialog(
 ) {
     val context = LocalContext.current
     val colors = EneTheme.colors
+    val scope = rememberCoroutineScope()
+
+    var isDownloading by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableStateOf<Float?>(null) }
+    var statusMessage by remember { mutableStateOf<String?>(null) }
 
     val formattedNewVersion = if (updateInfo.versionName.startsWith("v", ignoreCase = true)) {
         updateInfo.versionName
@@ -64,13 +77,13 @@ fun AppUpdateDialog(
 
     Dialog(
         onDismissRequest = {
-            if (!updateInfo.forceUpdate) {
+            if (!updateInfo.forceUpdate && !isDownloading) {
                 onDismissLater()
             }
         },
         properties = DialogProperties(
-            dismissOnBackPress = !updateInfo.forceUpdate,
-            dismissOnClickOutside = !updateInfo.forceUpdate
+            dismissOnBackPress = !updateInfo.forceUpdate && !isDownloading,
+            dismissOnClickOutside = !updateInfo.forceUpdate && !isDownloading
         )
     ) {
         Surface(
@@ -159,25 +172,97 @@ fun AppUpdateDialog(
                     }
                 }
 
+                if (isDownloading) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val pct = downloadProgress?.let { "${(it * 100).toInt()}%" } ?: "..."
+                        Text(
+                            text = "Downloading verified update APK ($pct)",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.amberSoft,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        val progressValue = downloadProgress
+                        if (progressValue != null) {
+                            LinearProgressIndicator(
+                                progress = { progressValue },
+                                color = colors.amberBright,
+                                trackColor = colors.border,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                            )
+                        } else {
+                            LinearProgressIndicator(
+                                color = colors.amberBright,
+                                trackColor = colors.border,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(999.dp))
+                            )
+                        }
+                    }
+                }
+
+                if (statusMessage != null) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = colors.amberContainer,
+                        border = BorderStroke(1.dp, colors.amber.copy(alpha = 0.5f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = statusMessage!!,
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = colors.textPrimary,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                        )
+                    }
+                }
+
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Button(
                         onClick = {
-                            onUpdateNow()
-                            try {
-                                val intent = Intent(
-                                    Intent.ACTION_VIEW,
-                                    Uri.parse(updateInfo.apkDownloadUrl)
-                                ).apply {
-                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            if (isDownloading) return@Button
+                            isDownloading = true
+                            downloadProgress = null
+                            statusMessage = null
+                            scope.launch {
+                                val result = ApkUpdateInstaller.downloadAndInstallApk(
+                                    context = context,
+                                    apkUrl = updateInfo.apkDownloadUrl,
+                                    onProgress = { progress -> downloadProgress = progress }
+                                )
+                                isDownloading = false
+                                when (result) {
+                                    is ApkInstallResult.LaunchedInstaller -> {
+                                        onUpdateNow()
+                                    }
+
+                                    is ApkInstallResult.NeedsInstallPermission -> {
+                                        statusMessage = "Allow 'Install unknown apps' in Settings, then return and tap Update Now again."
+                                    }
+
+                                    is ApkInstallResult.Failed -> {
+                                        statusMessage = "${result.message} Opening browser download..."
+                                        ApkUpdateInstaller.openDownloadInBrowserFallback(
+                                            context = context,
+                                            apkUrl = updateInfo.apkDownloadUrl
+                                        )
+                                    }
                                 }
-                                context.startActivity(intent)
-                            } catch (_: Exception) {
-                                // Ignore if no browser is available on device
                             }
                         },
+                        enabled = !isDownloading,
                         shape = RoundedCornerShape(14.dp),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colors.amber,
@@ -188,21 +273,35 @@ fun AppUpdateDialog(
                             .height(50.dp)
                             .testTag("update_now_button")
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Download,
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "Update Now",
-                            style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold)
-                        )
+                        if (isDownloading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp,
+                                color = colors.onAmber
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Downloading...",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold)
+                            )
+                        } else {
+                            Icon(
+                                imageVector = Icons.Rounded.Download,
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = "Update Now",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.ExtraBold)
+                            )
+                        }
                     }
 
                     if (!updateInfo.forceUpdate) {
                         OutlinedButton(
                             onClick = onDismissLater,
+                            enabled = !isDownloading,
                             shape = RoundedCornerShape(14.dp),
                             border = BorderStroke(1.dp, colors.border),
                             modifier = Modifier

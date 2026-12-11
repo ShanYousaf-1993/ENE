@@ -24,7 +24,9 @@ data class SheetPayload(
     val customerOrCategory: String,
     val itemsOrDescription: String,
     val paymentMethod: String,
-    val amount: Long
+    val amount: Long,
+    val customerId: String = "",
+    val phone: String = ""
 ) {
     fun toJsonString(): String {
         return JSONObject().apply {
@@ -34,6 +36,9 @@ data class SheetPayload(
             put("itemsOrDescription", itemsOrDescription)
             put("paymentMethod", paymentMethod)
             put("amount", amount)
+            put("customerId", customerId)
+            put("phone", phone)
+            put("customerPhone", phone)
         }.toString()
     }
 }
@@ -58,6 +63,46 @@ data class UserRegistrationPayload(
         }.toString()
     }
 }
+
+data class UserLoginPayload(
+    val name: String,
+    val phone: String
+) {
+    fun toJsonString(): String {
+        return JSONObject().apply {
+            put("action", "loginUser")
+            put("sheet", "Users")
+            put("sheetName", "Users")
+            put("name", name)
+            put("phone", phone)
+            put("contactNumber", phone)
+        }.toString()
+    }
+}
+
+data class UserAuthResponse(
+    val isSuccess: Boolean,
+    val code: String = "",
+    val message: String = "",
+    val customerId: String = "",
+    val name: String = "",
+    val phone: String = "",
+    val email: String = ""
+) {
+    val isAlreadyRegistered: Boolean
+        get() = code.equals("ALREADY_REGISTERED", ignoreCase = true) ||
+            (!isSuccess && (
+                message.contains("already registered", ignoreCase = true) ||
+                    message.contains("already exists", ignoreCase = true) ||
+                    message.contains("duplicate", ignoreCase = true)
+                ))
+}
+
+data class OrderPostResponse(
+    val isSuccess: Boolean,
+    val orderId: String = "",
+    val message: String = ""
+)
 
 class GoogleSheetsApi {
 
@@ -97,11 +142,26 @@ class GoogleSheetsApi {
         app: String = "customer"
     ): Result<String> = getRawString(targetUrl, queryParams = "action=appConfig&app=$app")
 
-    suspend fun postTransaction(targetUrl: String = API_URL, payload: SheetPayload): Result<String> =
-        postRawJson(targetUrl, payload.toJsonString())
+    suspend fun postTransaction(
+        targetUrl: String = API_URL,
+        payload: SheetPayload
+    ): Result<OrderPostResponse> = postRawJson(targetUrl, payload.toJsonString()).map { body ->
+        parseOrderPostResponse(body)
+    }
 
-    suspend fun registerCustomerInSheets(targetUrl: String = API_URL, payload: UserRegistrationPayload): Result<String> =
-        postRawJson(targetUrl, payload.toJsonString())
+    suspend fun registerCustomerInSheets(
+        targetUrl: String = API_URL,
+        payload: UserRegistrationPayload
+    ): Result<UserAuthResponse> = postRawJson(targetUrl, payload.toJsonString()).map { body ->
+        parseUserAuthResponse(body)
+    }
+
+    suspend fun loginCustomerInSheets(
+        targetUrl: String = API_URL,
+        payload: UserLoginPayload
+    ): Result<UserAuthResponse> = postRawJson(targetUrl, payload.toJsonString()).map { body ->
+        parseUserAuthResponse(body)
+    }
 
     private suspend fun getRawString(targetUrl: String, queryParams: String?): Result<String> =
         withContext(Dispatchers.IO) {
@@ -123,7 +183,7 @@ class GoogleSheetsApi {
                 val request = Request.Builder()
                     .url(finalUrl)
                     .get()
-                    .header("User-Agent", "EatAndEarnCustomer/1.0")
+                    .header("User-Agent", "EatAndEarnCustomer/1.1")
                     .header("Accept", "application/json, text/plain, */*")
                     .header("Cache-Control", "no-cache")
                     .build()
@@ -168,7 +228,7 @@ class GoogleSheetsApi {
                 val postRequest = Request.Builder()
                     .url(cleanUrl)
                     .post(requestBody)
-                    .header("User-Agent", "EatAndEarnCustomer/1.0")
+                    .header("User-Agent", "EatAndEarnCustomer/1.1")
                     .header("Content-Type", "text/plain;charset=utf-8")
                     .header("Accept", "application/json, text/plain, */*")
                     .build()
@@ -190,8 +250,9 @@ class GoogleSheetsApi {
                         val followGet = Request.Builder()
                             .url(redirectUrl)
                             .get()
-                            .header("User-Agent", "EatAndEarnCustomer/1.0")
+                            .header("User-Agent", "EatAndEarnCustomer/1.1")
                             .header("Accept", "application/json, text/plain, */*")
+                            .header("Cache-Control", "no-cache")
                             .build()
 
                         getClient.newCall(followGet).execute().use { finalResponse ->
@@ -233,6 +294,99 @@ class GoogleSheetsApi {
                 Result.failure(e)
             }
         }
+
+    internal fun parseUserAuthResponse(rawBody: String): UserAuthResponse {
+        val trimmed = rawBody.trim()
+        if (trimmed.isBlank() || trimmed.equals("OK", ignoreCase = true)) {
+            return UserAuthResponse(isSuccess = true)
+        }
+        if (!trimmed.startsWith("{")) {
+            return UserAuthResponse(isSuccess = true, message = trimmed)
+        }
+
+        return try {
+            val root = JSONObject(trimmed)
+            val normRoot = normalizeKeys(root)
+            val nestedUser = root.optJSONObject("user")
+                ?: root.optJSONObject("customer")
+                ?: root.optJSONObject("data")
+            val normNested = if (nestedUser != null) normalizeKeys(nestedUser) else emptyMap()
+
+            val status = pickStr(normRoot, "status", "result").lowercase(Locale.US)
+            val code = pickStr(normRoot, "code", "errorcode").ifBlank {
+                pickStr(normNested, "code", "errorcode")
+            }
+            val message = pickStr(normRoot, "message", "error", "msg").ifBlank {
+                pickStr(normNested, "message", "error", "msg")
+            }
+            val successBool = normRoot["success"] as? Boolean ?: normRoot["ok"] as? Boolean
+
+            val isDuplicateCode = code.equals("ALREADY_REGISTERED", ignoreCase = true)
+            val isSuccess = when {
+                isDuplicateCode -> false
+                status == "error" || status == "fail" || status == "failed" -> false
+                successBool == false -> false
+                status == "success" || status == "ok" || successBool == true -> true
+                else -> true
+            }
+
+            val customerId = pickStr(normNested, "customerid", "userid", "id").ifBlank {
+                pickStr(normRoot, "customerid", "userid", "id")
+            }
+            val name = pickStr(normNested, "name", "fullname").ifBlank {
+                pickStr(normRoot, "name", "fullname")
+            }
+            val phone = pickStr(normNested, "phone", "contactnumber", "mobile").ifBlank {
+                pickStr(normRoot, "phone", "contactnumber", "mobile")
+            }
+            val email = pickStr(normNested, "email").ifBlank {
+                pickStr(normRoot, "email")
+            }
+
+            UserAuthResponse(
+                isSuccess = isSuccess,
+                code = code,
+                message = message,
+                customerId = customerId,
+                name = name,
+                phone = phone,
+                email = email
+            )
+        } catch (_: Exception) {
+            UserAuthResponse(isSuccess = true, message = trimmed)
+        }
+    }
+
+    internal fun parseOrderPostResponse(rawBody: String): OrderPostResponse {
+        val trimmed = rawBody.trim()
+        if (trimmed.isBlank() || !trimmed.startsWith("{")) {
+            return OrderPostResponse(isSuccess = true, orderId = "", message = trimmed)
+        }
+
+        return try {
+            val root = JSONObject(trimmed)
+            val normRoot = normalizeKeys(root)
+            val nested = root.optJSONObject("data") ?: root.optJSONObject("order")
+            val normNested = if (nested != null) normalizeKeys(nested) else emptyMap()
+
+            val status = pickStr(normRoot, "status", "result").lowercase(Locale.US)
+            val successBool = normRoot["success"] as? Boolean ?: normRoot["ok"] as? Boolean
+            val isSuccess = status != "error" && status != "fail" && status != "failed" && successBool != false
+
+            val orderId = pickStr(normNested, "orderid", "transactionid", "id").ifBlank {
+                pickStr(normRoot, "orderid", "transactionid", "id")
+            }
+            val message = pickStr(normRoot, "message", "error", "msg")
+
+            OrderPostResponse(
+                isSuccess = isSuccess,
+                orderId = orderId,
+                message = message
+            )
+        } catch (_: Exception) {
+            OrderPostResponse(isSuccess = true, orderId = "", message = trimmed)
+        }
+    }
 
     private fun isHtmlResponse(body: String): Boolean {
         val sample = body.trimStart().take(40)
@@ -293,9 +447,18 @@ class GoogleSheetsApi {
 
         return objects.mapIndexedNotNull { idx, obj ->
             val norm = normalizeKeys(obj)
+            val availableStr = pickStr(norm, "available", "isavailable", "active", "status")
+            if (availableStr.equals("false", ignoreCase = true) ||
+                availableStr.equals("no", ignoreCase = true) ||
+                availableStr.equals("inactive", ignoreCase = true) ||
+                availableStr.equals("unavailable", ignoreCase = true)
+            ) {
+                return@mapIndexedNotNull null
+            }
+
             val name = pickStr(norm, "name", "itemname", "title")
             if (name.isBlank()) return@mapIndexedNotNull null
-            val rawPrice = pickStr(norm, "price", "pricepkr", "amount")
+            val rawPrice = pickStr(norm, "price", "pricepkr", "pkr", "amount")
                 .replace("PKR", "", ignoreCase = true)
                 .replace("Rs.", "", ignoreCase = true)
                 .replace(",", "")
