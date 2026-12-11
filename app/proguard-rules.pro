@@ -1,21 +1,25 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
-#
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# ENE - Eat & Earn R8 / ProGuard rules
+-keepattributes SourceFile,LineNumberTable
+-keepattributes Signature,*Annotation*,EnclosingMethod,InnerClasses
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
+# Keep Room entities, DAOs, and generated database classes
+-keep class com.example.data.local.** { *; }
+-keep class * extends androidx.room.RoomDatabase
+-dontwarn androidx.room.paging.**
 
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
+# Keep data models & API payloads
+-keep class com.example.model.** { *; }
+-keep class com.example.data.SheetPayload { *; }
+-keep class com.example.data.UserRegistrationPayload { *; }
+-keep class com.example.data.UserLoginPayload { *; }
+-keep class com.example.data.UserAuthResponse { *; }
+-keep class com.example.data.OrderPostResponse { *; }
+-keep class com.example.data.AppUpdateInfo { *; }
 
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Keep OkHttp / Okio safe under R8
+-dontwarn okhttp3.**
+-dontwarn okio.**
+-dontwarn javax.annotation.**
+-dontwarn org.conscrypt.**
+-dontwarn org.bouncycastle.**
+-dontwarn org.openjsse.**

@@ -12,9 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.SystemUpdate
@@ -99,7 +97,7 @@ fun AppUpdateDialog(
                     .fillMaxWidth()
                     .padding(22.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 Box(
                     modifier = Modifier
@@ -118,7 +116,7 @@ fun AppUpdateDialog(
 
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Text(
                         text = "Update Available",
@@ -144,34 +142,6 @@ fun AppUpdateDialog(
                     }
                 }
 
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = colors.bg,
-                    border = BorderStroke(1.dp, colors.border.copy(alpha = 0.7f)),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .verticalScroll(rememberScrollState())
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Text(
-                            text = "What's New",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = colors.amberSoft
-                        )
-                        Text(
-                            text = updateInfo.releaseNotes.ifBlank {
-                                "A newer version of ENE - Eat & Earn is ready with the latest menu, deals, and improvements."
-                            },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.textSecondary
-                        )
-                    }
-                }
-
                 if (isDownloading) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
@@ -179,7 +149,7 @@ fun AppUpdateDialog(
                     ) {
                         val pct = downloadProgress?.let { "${(it * 100).toInt()}%" } ?: "..."
                         Text(
-                            text = "Downloading verified update APK ($pct)",
+                            text = "Downloading update ($pct)",
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
                             color = colors.amberSoft,
                             textAlign = TextAlign.Center,
@@ -250,6 +220,10 @@ fun AppUpdateDialog(
 
                                     is ApkInstallResult.NeedsInstallPermission -> {
                                         statusMessage = "Allow 'Install unknown apps' in Settings, then return and tap Update Now again."
+                                    }
+
+                                    is ApkInstallResult.SignatureConflict -> {
+                                        statusMessage = result.message
                                     }
 
                                     is ApkInstallResult.Failed -> {

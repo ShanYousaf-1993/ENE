@@ -58,38 +58,40 @@ jobs:
           EOF
           fi
 
-      - name: Restore consistent debug.keystore from debug.keystore.base64
+      - name: Restore deterministic signing keystore (matches AI Studio debug.keystore.base64)
         run: |
-          if [ -f debug.keystore.base64 ]; then
-            base64 --decode debug.keystore.base64 > debug.keystore
-            echo "Restored deterministic debug.keystore from debug.keystore.base64"
-          elif [ ! -f debug.keystore ]; then
-            keytool -genkeypair -v \
-              -keystore debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
-              -keyalg RSA \
-              -keysize 2048 \
-              -validity 10000 \
-              -dname "CN=Android Debug,O=Android,C=US"
+          if [ ! -f debug.keystore.base64 ]; then
+            echo "ERROR: debug.keystore.base64 is missing! Refusing to generate a mismatched random signing key."
+            exit 1
           fi
+          base64 --decode debug.keystore.base64 > debug.keystore
+          cp debug.keystore my-upload-key.jks
+          keytool -changealias \
+            -keystore my-upload-key.jks \
+            -storepass android \
+            -alias androiddebugkey \
+            -destalias upload
+          echo "Prepared deterministic signing keystores with identical certificate."
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon
+      - name: Build Minified & Resource-Shrunk Release APK
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+          STORE_PASSWORD: android
+          KEY_PASSWORD: android
+        run: ./gradlew :app:assembleRelease --no-daemon
 
-      - name: Verify APK integrity and signature
+      - name: Verify APK integrity, size, and signature
         run: |
-          APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+          APK_PATH="app/build/outputs/apk/release/app-release.apk"
           if [ ! -f "$APK_PATH" ]; then
             echo "ERROR: Built APK not found at $APK_PATH"
             exit 1
           fi
           APK_SIZE=$(stat -c%s "$APK_PATH")
-          echo "Built APK size: $APK_SIZE bytes"
+          echo "Built minified release APK size: $APK_SIZE bytes"
           if [ "$APK_SIZE" -lt 1048576 ]; then
             echo "ERROR: APK is unexpectedly small ($APK_SIZE bytes) and may be invalid."
             exit 1
