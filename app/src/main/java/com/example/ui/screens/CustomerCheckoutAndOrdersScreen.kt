@@ -339,7 +339,7 @@ fun CustomerCartScreen(
                                     .padding(12.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                val idSuffix = if (profile.customerId.isNotBlank()) " (ID #${profile.customerId})" else ""
+                                val idSuffix = if (profile.customerId.isNotBlank()) " (${profile.customerId})" else ""
                                 Text(
                                     text = "Ordering as: ${profile.name}$idSuffix",
                                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
@@ -615,7 +615,7 @@ fun CustomerOrdersProfileScreen(
                                         "Eat & Earn Member"
                                     }
                                     val memberLabel = if (!profile?.customerId.isNullOrBlank()) {
-                                        "$memberBase • ID #${profile!!.customerId}"
+                                        "$memberBase • ${profile!!.customerId}"
                                     } else {
                                         memberBase
                                     }
@@ -827,8 +827,13 @@ fun CustomerOrdersProfileScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
+                                val orderIdLabel = if (order.id.startsWith("ENE-", ignoreCase = true) || order.id.startsWith("#")) {
+                                    order.id
+                                } else {
+                                    "#${order.id}"
+                                }
                                 Text(
-                                    text = "#${order.id}",
+                                    text = orderIdLabel,
                                     style = MaterialTheme.typography.titleSmall.copy(
                                         fontFamily = JetBrainsMono,
                                         fontWeight = FontWeight.ExtraBold

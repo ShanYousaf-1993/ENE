@@ -544,7 +544,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             _customerOrderState.update { it.copy(isSubmitting = true) }
 
-            val profile = customerProfile.value
+            val profile = customerProfile.value ?: repository.getCurrentCustomerProfile()
             val now = System.currentTimeMillis()
             val customerId = profile?.customerId.orEmpty()
             val customerName = profile?.name?.ifBlank { "Customer" } ?: "Customer"
@@ -608,8 +608,8 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
             )
 
             emitToast(
-                if (outcome.syncedToSheets) "Order #$finalOrderId confirmed! Eat & Earn is preparing it."
-                else "Order #$finalOrderId saved! Tap Share on WhatsApp to confirm instantly.",
+                if (outcome.syncedToSheets) "Order $finalOrderId confirmed! Eat & Earn is preparing it."
+                else "Order $finalOrderId saved! Tap Share on WhatsApp to confirm instantly.",
                 isError = false
             )
         }

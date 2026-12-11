@@ -30,18 +30,32 @@ class SettingsStore(private val context: Context) {
 
     private val isDarkThemeKey = booleanPreferencesKey("is_dark_theme")
     private val dismissedUpdateVersionCodeKey = intPreferencesKey("dismissed_update_version_code")
-    private val nextOfflineOrderSeqKey = intPreferencesKey("next_offline_order_seq")
+    private val nextOfflineOrderSeqKey = intPreferencesKey("next_offline_order_seq_ene_o")
 
     val isDarkThemeFlow: Flow<Boolean> = context.eneDataStore.data.map { prefs ->
         prefs[isDarkThemeKey] ?: true
     }
 
     val customerProfileFlow: Flow<CustomerProfile?> = context.eneDataStore.data.map { prefs ->
-        val customerId = prefs[customerIdKey].orEmpty().trim()
+        mapPrefsToCustomerProfile(prefs)
+    }
+
+    suspend fun getCurrentCustomerProfile(): CustomerProfile? {
+        return mapPrefsToCustomerProfile(context.eneDataStore.data.first())
+    }
+
+    private fun mapPrefsToCustomerProfile(prefs: Preferences): CustomerProfile? {
+        val rawCustomerId = prefs[customerIdKey].orEmpty().trim()
+        val customerId = when {
+            rawCustomerId.isBlank() -> ""
+            rawCustomerId.startsWith("ENE-C", ignoreCase = true) -> "ENE-C" + rawCustomerId.substring(5).trim()
+            rawCustomerId.all { it.isDigit() } -> "ENE-C$rawCustomerId"
+            else -> rawCustomerId
+        }
         val name = prefs[customerNameKey].orEmpty().trim()
         val email = prefs[customerEmailKey].orEmpty().trim()
         val phone = prefs[customerPhoneKey].orEmpty().trim()
-        if (name.isBlank() && phone.isBlank()) {
+        return if (name.isBlank() && phone.isBlank()) {
             null
         } else {
             CustomerProfile(
@@ -106,11 +120,11 @@ class SettingsStore(private val context: Context) {
     }
 
     suspend fun syncNextOrderSeqFromBackend(backendOrderId: String) {
-        val numericId = backendOrderId.filter { it.isDigit() }.toIntOrNull() ?: return
-        if (numericId < 1001) return
+        val trailingDigits = Regex("(\\d+)$").find(backendOrderId.trim())?.value?.toIntOrNull() ?: return
+        if (trailingDigits < 101) return
         context.eneDataStore.edit { prefs ->
-            val currentNext = prefs[nextOfflineOrderSeqKey] ?: 1001
-            val candidateNext = numericId + 1
+            val currentNext = prefs[nextOfflineOrderSeqKey] ?: 101
+            val candidateNext = trailingDigits + 1
             if (candidateNext > currentNext) {
                 prefs[nextOfflineOrderSeqKey] = candidateNext
             }
@@ -118,12 +132,12 @@ class SettingsStore(private val context: Context) {
     }
 
     suspend fun allocateOfflineSequentialOrderId(): String {
-        var allocated = 1001
+        var allocated = 101
         context.eneDataStore.edit { prefs ->
-            val currentNext = (prefs[nextOfflineOrderSeqKey] ?: 1001).coerceAtLeast(1001)
+            val currentNext = (prefs[nextOfflineOrderSeqKey] ?: 101).coerceAtLeast(101)
             allocated = currentNext
             prefs[nextOfflineOrderSeqKey] = currentNext + 1
         }
-        return allocated.toString()
+        return "ENE-O$allocated"
     }
 }

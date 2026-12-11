@@ -45,6 +45,9 @@ class PosRepository(
     val customerProfileFlow: Flow<CustomerProfile?> = settingsStore.customerProfileFlow
     val appRoleFlow: Flow<AppRole> = settingsStore.appRoleFlow
 
+    suspend fun getCurrentCustomerProfile(): CustomerProfile? =
+        settingsStore.getCurrentCustomerProfile()
+
     suspend fun seedMenuIfEmpty() {
         if (menuDao.getCount() == 0) {
             menuDao.upsertAll(DefaultMenuCatalog.items.map { it.toMenuEntity() })
@@ -100,7 +103,7 @@ class PosRepository(
         )
         settingsStore.saveCustomerProfileAndEnterCustomerMode(profile)
 
-        val idLabel = if (profile.customerId.isNotBlank()) " (ID #${profile.customerId})" else ""
+        val idLabel = if (profile.customerId.isNotBlank()) " (${profile.customerId})" else ""
         return AuthOutcome(
             profile = profile,
             syncedToUsersSheet = true,
@@ -160,7 +163,7 @@ class PosRepository(
         )
         settingsStore.saveCustomerProfileAndEnterCustomerMode(profile)
 
-        val idLabel = if (profile.customerId.isNotBlank()) " (ID #${profile.customerId})" else ""
+        val idLabel = if (profile.customerId.isNotBlank()) " (${profile.customerId})" else ""
         return AuthOutcome(
             profile = profile,
             syncedToUsersSheet = true,
@@ -204,7 +207,7 @@ class PosRepository(
             SaveOutcome(
                 record = syncedRecord,
                 syncedToSheets = true,
-                message = "Order #$resolvedOrderId confirmed & sent to Eat & Earn!",
+                message = "Order $resolvedOrderId confirmed & sent to Eat & Earn!",
                 isError = false
             )
         } else {
@@ -214,7 +217,7 @@ class PosRepository(
             SaveOutcome(
                 record = localRecord,
                 syncedToSheets = false,
-                message = "Order #$fallbackSeqId saved locally; tap Share on WhatsApp to confirm instantly.",
+                message = "Order $fallbackSeqId saved locally; tap Share on WhatsApp to confirm instantly.",
                 isError = false
             )
         }

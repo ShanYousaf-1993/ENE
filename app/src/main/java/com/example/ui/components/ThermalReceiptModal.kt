@@ -216,9 +216,9 @@ fun ThermalReceiptModal(
 
                     DashedReceiptDivider()
 
-                    ReceiptMetaRow("ORDER ID", "#${receipt.orderId}")
+                    ReceiptMetaRow("ORDER ID", formatDisplayId(receipt.orderId))
                     if (receipt.customerId.isNotBlank()) {
-                        ReceiptMetaRow("CUSTOMER ID", "#${receipt.customerId}")
+                        ReceiptMetaRow("CUSTOMER ID", formatDisplayId(receipt.customerId))
                     }
                     ReceiptMetaRow("DATE/TIME", PkrFormatter.formatDateTime(receipt.timestampMillis))
                     ReceiptMetaRow("ORDER TYPE", receipt.orderType.uppercase())
@@ -493,9 +493,9 @@ private fun formatReceiptPlainText(receipt: ReceiptData): String {
         appendLine(BrandInfo.ADDRESS)
         appendLine("Order WhatsApp: ${BrandInfo.PHONE}")
         appendLine("------------------------------")
-        appendLine("Order ID: #${receipt.orderId}")
+        appendLine("Order ID: ${formatDisplayId(receipt.orderId)}")
         if (receipt.customerId.isNotBlank()) {
-            appendLine("Customer ID: #${receipt.customerId}")
+            appendLine("Customer ID: ${formatDisplayId(receipt.customerId)}")
         }
         appendLine("Date: ${PkrFormatter.formatDateTime(receipt.timestampMillis)}")
         appendLine("Type: ${receipt.orderType}")
@@ -549,7 +549,7 @@ private fun shareReceiptOnWhatsApp(context: Context, receipt: ReceiptData) {
 
     val fallbackIntent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
-        putExtra(Intent.EXTRA_SUBJECT, "ENE - Eat & Earn Order #${receipt.orderId}")
+        putExtra(Intent.EXTRA_SUBJECT, "ENE - Eat & Earn Order ${formatDisplayId(receipt.orderId)}")
         putExtra(Intent.EXTRA_TEXT, message)
     }
     try {
@@ -557,4 +557,9 @@ private fun shareReceiptOnWhatsApp(context: Context, receipt: ReceiptData) {
     } catch (_: Exception) {
         // Ignore if no share target exists
     }
+}
+
+private fun formatDisplayId(rawId: String): String {
+    val clean = rawId.trim()
+    return if (clean.startsWith("ENE-", ignoreCase = true) || clean.startsWith("#")) clean else "#$clean"
 }

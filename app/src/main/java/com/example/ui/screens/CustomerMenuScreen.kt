@@ -146,7 +146,7 @@ fun CustomerMenuScreen(
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(202.dp)
+                                .height(196.dp)
                         ) {
                             Image(
                                 painter = painterResource(id = R.drawable.img_ene_fastfood_hero_1796913385210),
@@ -154,19 +154,7 @@ fun CustomerMenuScreen(
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
                             )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(
-                                        Brush.horizontalGradient(
-                                            colors = listOf(
-                                                Color(0xFF0A0908).copy(alpha = 0.90f),
-                                                Color(0xFF0A0908).copy(alpha = 0.48f),
-                                                Color.Transparent
-                                            )
-                                        )
-                                    )
-                            )
+                            // Bottom scrim only so top-left food graphics remain completely unobstructed
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
@@ -174,94 +162,73 @@ fun CustomerMenuScreen(
                                         Brush.verticalGradient(
                                             colors = listOf(
                                                 Color.Transparent,
-                                                Color(0xFF0A0908).copy(alpha = 0.65f)
+                                                Color(0xFF0A0908).copy(alpha = 0.35f),
+                                                Color(0xFF0A0908).copy(alpha = 0.88f)
                                             ),
-                                            startY = 180f
+                                            startY = 140f
                                         )
                                     )
                             )
                             Column(
                                 modifier = Modifier
-                                    .fillMaxSize()
-                                    .padding(14.dp),
-                                verticalArrangement = Arrangement.SpaceBetween
+                                    .align(Alignment.BottomStart)
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.Top
-                                ) {
-                                    Image(
-                                        painter = painterResource(id = R.drawable.img_ene_official_logo),
-                                        contentDescription = "ENE Eat N Earn Official Logo",
-                                        contentScale = ContentScale.Fit,
-                                        modifier = Modifier
-                                            .height(60.dp)
-                                            .clip(RoundedCornerShape(10.dp))
-                                    )
-
-                                    Surface(
-                                        shape = RoundedCornerShape(999.dp),
-                                        color = colors.amber,
-                                        modifier = Modifier
-                                            .testTag("customer_view_flyers_button")
-                                            .clip(RoundedCornerShape(999.dp))
-                                            .clickable { showFlyersDialog = true }
-                                    ) {
-                                        Row(
-                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Rounded.MenuBook,
-                                                contentDescription = null,
-                                                tint = colors.onAmber,
-                                                modifier = Modifier.size(14.dp)
-                                            )
-                                            Text(
-                                                text = "Paper Menu",
-                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.ExtraBold),
-                                                color = colors.onAmber
-                                            )
-                                        }
-                                    }
-                                }
-
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    val firstName = profile?.name?.substringBefore(" ")?.ifBlank { "Friend" } ?: "Friend"
-                                    Text(
-                                        text = "Salam, $firstName!",
-                                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
-                                        color = Color(0xFFF8FAFC)
-                                    )
-                                    Text(
-                                        text = BrandInfo.FOOTER_SLOGAN,
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = BrandAmberSoft
-                                    )
-                                }
+                                val firstName = profile?.name?.substringBefore(" ")?.ifBlank { "Friend" } ?: "Friend"
+                                Text(
+                                    text = "Salam, $firstName!",
+                                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = Color(0xFFF8FAFC)
+                                )
+                                Text(
+                                    text = BrandInfo.FOOTER_SLOGAN,
+                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = BrandAmberSoft
+                                )
                             }
                         }
 
-                        // Official Delivery & Address Footer Bar
+                        // Clean Banner Action Bar: Paper Menu cleanly on the left, Phone on the right
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .background(colors.surface)
-                                .padding(horizontal = 14.dp, vertical = 9.dp),
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(
-                                text = BrandInfo.SHORT_ADDRESS,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.textSecondary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(999.dp),
+                                color = colors.amber,
+                                modifier = Modifier
+                                    .height(38.dp)
+                                    .testTag("customer_view_flyers_button")
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable { showFlyersDialog = true }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.MenuBook,
+                                        contentDescription = "Open Paper Menu",
+                                        tint = colors.onAmber,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Text(
+                                        text = "Paper Menu",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                        color = colors.onAmber
+                                    )
+                                }
+                            }
+
                             Spacer(modifier = Modifier.width(8.dp))
+
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(4.dp)
@@ -270,7 +237,7 @@ fun CustomerMenuScreen(
                                     imageVector = Icons.Rounded.Phone,
                                     contentDescription = null,
                                     tint = colors.amberSoft,
-                                    modifier = Modifier.size(13.dp)
+                                    modifier = Modifier.size(14.dp)
                                 )
                                 Text(
                                     text = BrandInfo.PHONE,

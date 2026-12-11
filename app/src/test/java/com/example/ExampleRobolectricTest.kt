@@ -9,6 +9,7 @@ import com.example.data.UserRegistrationPayload
 import com.example.model.PkrFormatter
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -26,7 +27,7 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `sheet payload serializes exact required json keys with linked customerId and phone`() {
+    fun `sheet payload serializes exact required json keys with linked ENE-C customerId and phone`() {
         val payload = SheetPayload(
             type = "Sale",
             orderType = "Delivery",
@@ -34,7 +35,7 @@ class ExampleRobolectricTest {
             itemsOrDescription = "2x Zinger Burger",
             paymentMethod = "Cash",
             amount = 700L,
-            customerId = "1001",
+            customerId = "ENE-C1001",
             phone = "03040231684"
         )
         val json = JSONObject(payload.toJsonString())
@@ -44,8 +45,24 @@ class ExampleRobolectricTest {
         assertEquals("2x Zinger Burger", json.getString("itemsOrDescription"))
         assertEquals("Cash", json.getString("paymentMethod"))
         assertEquals(700L, json.getLong("amount"))
-        assertEquals("1001", json.getString("customerId"))
+        assertEquals("ENE-C1001", json.getString("customerId"))
         assertEquals("03040231684", json.getString("phone"))
+    }
+
+    @Test
+    fun `google sheets api normalizes sequential ENE-C and ENE-O IDs`() {
+        val api = GoogleSheetsApi()
+        val authRes = api.parseUserAuthResponse(
+            """{"status":"success","customerId":"ENE-C1001","name":"Bilal","phone":"03040231684"}"""
+        )
+        assertTrue(authRes.isSuccess)
+        assertEquals("ENE-C1001", authRes.customerId)
+
+        val orderRes = api.parseOrderPostResponse(
+            """{"status":"success","orderId":"ENE-O101"}"""
+        )
+        assertTrue(orderRes.isSuccess)
+        assertEquals("ENE-O101", orderRes.orderId)
     }
 
     @Test

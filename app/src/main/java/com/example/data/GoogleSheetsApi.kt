@@ -330,9 +330,10 @@ class GoogleSheetsApi {
                 else -> true
             }
 
-            val customerId = pickStr(normNested, "customerid", "userid", "id").ifBlank {
+            val rawCustomerId = pickStr(normNested, "customerid", "userid", "id").ifBlank {
                 pickStr(normRoot, "customerid", "userid", "id")
             }
+            val customerId = normalizeCustomerId(rawCustomerId)
             val name = pickStr(normNested, "name", "fullname").ifBlank {
                 pickStr(normRoot, "name", "fullname")
             }
@@ -373,9 +374,10 @@ class GoogleSheetsApi {
             val successBool = normRoot["success"] as? Boolean ?: normRoot["ok"] as? Boolean
             val isSuccess = status != "error" && status != "fail" && status != "failed" && successBool != false
 
-            val orderId = pickStr(normNested, "orderid", "transactionid", "id").ifBlank {
+            val rawOrderId = pickStr(normNested, "orderid", "transactionid", "id").ifBlank {
                 pickStr(normRoot, "orderid", "transactionid", "id")
             }
+            val orderId = normalizeOrderId(rawOrderId)
             val message = pickStr(normRoot, "message", "error", "msg")
 
             OrderPostResponse(
@@ -385,6 +387,34 @@ class GoogleSheetsApi {
             )
         } catch (_: Exception) {
             OrderPostResponse(isSuccess = true, orderId = "", message = trimmed)
+        }
+    }
+
+    internal fun normalizeCustomerId(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isBlank()) return ""
+        if (trimmed.startsWith("ENE-C", ignoreCase = true)) {
+            return "ENE-C" + trimmed.substring(5).trim()
+        }
+        val digitsOnly = trimmed.toIntOrNull()
+        return if (digitsOnly != null && digitsOnly > 0) {
+            "ENE-C$digitsOnly"
+        } else {
+            trimmed
+        }
+    }
+
+    internal fun normalizeOrderId(raw: String): String {
+        val trimmed = raw.trim()
+        if (trimmed.isBlank()) return ""
+        if (trimmed.startsWith("ENE-O", ignoreCase = true)) {
+            return "ENE-O" + trimmed.substring(5).trim()
+        }
+        val digitsOnly = trimmed.toIntOrNull()
+        return if (digitsOnly != null && digitsOnly > 0) {
+            "ENE-O$digitsOnly"
+        } else {
+            trimmed
         }
     }
 
