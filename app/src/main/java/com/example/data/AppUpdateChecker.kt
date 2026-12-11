@@ -57,13 +57,14 @@ class AppUpdateChecker(
                 "versioncode",
                 "latestcode"
             )
-            val apkDownloadUrl = pickStr(
+            val rawApkUrl = pickStr(
                 norm,
                 "apkdownloadurl",
                 "downloadurl",
                 "apkurl",
                 "url"
             )
+            val apkDownloadUrl = sanitizeApkDownloadUrl(rawApkUrl)
 
             if (latestVersionCode <= BuildConfig.VERSION_CODE || !isValidApkUrl(apkDownloadUrl)) {
                 return@withContext null
@@ -103,6 +104,24 @@ class AppUpdateChecker(
         } catch (_: Exception) {
             // Silent failure so offline or unreachable endpoints never block the customer app
             null
+        }
+    }
+
+    private fun sanitizeApkDownloadUrl(rawUrl: String): String {
+        val trimmed = rawUrl.trim()
+        if (trimmed.isBlank()) return ""
+        return try {
+            val uri = Uri.parse(trimmed)
+            val host = uri.host.orEmpty().lowercase(Locale.US)
+            val path = uri.path.orEmpty().lowercase(Locale.US)
+            if ((host == "www.google.com" || host == "google.com") && path == "/url") {
+                val unwrapped = uri.getQueryParameter("q") ?: uri.getQueryParameter("url")
+                unwrapped?.trim().orEmpty().ifBlank { trimmed }
+            } else {
+                trimmed
+            }
+        } catch (_: Exception) {
+            trimmed
         }
     }
 
