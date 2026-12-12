@@ -76,6 +76,8 @@ import com.example.model.MenuItem
 import com.example.model.OrderType
 import com.example.model.PaymentMethod
 import com.example.model.PkrFormatter
+import com.example.ui.components.CartItemPhoto
+import com.example.ui.components.MenuItemPhoto
 import com.example.ui.components.openRestaurantDirections
 import com.example.ui.theme.EneTheme
 import com.example.ui.theme.JetBrainsMono
@@ -229,20 +231,34 @@ fun CustomerCartScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = item.name,
-                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                    color = colors.textPrimary,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                CartItemPhoto(
+                                    cartItem = item,
+                                    menuItems = menuItems,
+                                    size = 44.dp,
+                                    cornerRadius = 11.dp,
+                                    borderColor = colors.border
                                 )
-                                Text(
-                                    text = PkrFormatter.formatPkr(item.lineTotal),
-                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMono),
-                                    color = colors.amberSoft
-                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = item.name,
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = colors.textPrimary,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = PkrFormatter.formatPkr(item.lineTotal),
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = JetBrainsMono),
+                                        color = colors.amberSoft
+                                    )
+                                }
                             }
+                            Spacer(modifier = Modifier.width(8.dp))
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -350,20 +366,12 @@ fun CustomerCartScreen(
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(32.dp)
-                                                .clip(RoundedCornerShape(9.dp))
-                                                .background(addOn.accentColor.copy(alpha = if (colors.isDark) 0.18f else 0.14f)),
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Icon(
-                                                imageVector = addOn.icon,
-                                                contentDescription = addOn.name,
-                                                tint = addOn.accentColor,
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
+                                        MenuItemPhoto(
+                                            item = addOn,
+                                            size = 42.dp,
+                                            cornerRadius = 11.dp,
+                                            borderColor = if (addOnQty > 0) colors.amberBright else colors.border
+                                        )
                                         Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 text = addOn.name,

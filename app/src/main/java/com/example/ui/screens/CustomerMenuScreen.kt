@@ -76,6 +76,7 @@ import com.example.model.MenuItem
 import com.example.model.PkrFormatter
 import com.example.model.PriceVariant
 import com.example.ui.components.ItemDetailDialog
+import com.example.ui.components.MenuItemPhoto
 import com.example.ui.components.OfficialFlyersDialog
 import com.example.ui.components.openRestaurantContact
 import com.example.ui.theme.BrandAmberSoft
@@ -657,22 +658,41 @@ private fun HotDealItemCard(
                 )
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = deal.name,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
-                    color = colors.textPrimary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(11.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                MenuItemPhoto(
+                    item = deal,
+                    size = 64.dp,
+                    cornerRadius = 14.dp,
+                    borderColor = if (quantityInCart > 0) {
+                        colors.amberBright
+                    } else {
+                        deal.accentColor.copy(alpha = 0.55f)
+                    }
                 )
-                Text(
-                    text = deal.description,
-                    style = MaterialTheme.typography.bodySmall.copy(lineHeight = 18.sp),
-                    color = colors.textSecondary,
-                    maxLines = 3,
-                    minLines = 2,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = deal.name,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                        color = colors.textPrimary,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = deal.description,
+                        style = MaterialTheme.typography.bodySmall.copy(lineHeight = 17.sp),
+                        color = colors.textSecondary,
+                        maxLines = 3,
+                        minLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
 
             Row(
@@ -811,20 +831,16 @@ private fun CustomerMenuItemCard(
                 verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(item.accentColor.copy(alpha = if (colors.isDark) 0.16f else 0.14f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = item.icon,
-                        contentDescription = item.name,
-                        tint = item.accentColor,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
+                MenuItemPhoto(
+                    item = item,
+                    size = 64.dp,
+                    cornerRadius = 14.dp,
+                    borderColor = if (totalQty > 0) {
+                        colors.amberBright.copy(alpha = 0.85f)
+                    } else {
+                        colors.border
+                    }
+                )
 
                 Column(
                     modifier = Modifier.weight(1f),

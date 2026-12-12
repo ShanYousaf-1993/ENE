@@ -142,20 +142,12 @@ fun ItemDetailDialog(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier.weight(1f)
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(56.dp)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .background(item.accentColor.copy(alpha = if (colors.isDark) 0.22f else 0.16f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = item.icon,
-                                    contentDescription = item.name,
-                                    tint = item.accentColor,
-                                    modifier = Modifier.size(28.dp)
-                                )
-                            }
+                            MenuItemPhoto(
+                                item = item,
+                                size = 76.dp,
+                                cornerRadius = 18.dp,
+                                borderColor = colors.amber.copy(alpha = 0.6f)
+                            )
 
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 FlowRow(

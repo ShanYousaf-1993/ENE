@@ -22,8 +22,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.MenuBook
 import androidx.compose.material.icons.rounded.Phone
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -128,7 +128,7 @@ fun OfficialFlyersDialog(
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.MenuBook,
+                                imageVector = Icons.AutoMirrored.Rounded.MenuBook,
                                 contentDescription = null,
                                 tint = colors.amberBright,
                                 modifier = Modifier.size(20.dp)
@@ -286,8 +286,15 @@ fun OfficialFlyersDialog(
                                                     }
                                                     .padding(vertical = 6.dp, horizontal = 4.dp),
                                                 horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.Top
+                                                verticalAlignment = Alignment.CenterVertically
                                             ) {
+                                                MenuItemPhoto(
+                                                    item = item,
+                                                    size = 46.dp,
+                                                    cornerRadius = 10.dp,
+                                                    borderColor = colors.border
+                                                )
+                                                Spacer(modifier = Modifier.width(10.dp))
                                                 Column(
                                                     modifier = Modifier.weight(1f),
                                                     verticalArrangement = Arrangement.spacedBy(2.dp)
