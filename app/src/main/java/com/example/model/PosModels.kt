@@ -64,27 +64,77 @@ enum class MenuCategory(
     WRAPS_ROLLS("Wraps & Rolls", Icons.Rounded.Fastfood, Color(0xFFF97316)),
     SHAWARMA("Shawarma", Icons.Rounded.OutdoorGrill, Color(0xFFEA580C)),
     PASTA("Pasta", Icons.Rounded.RamenDining, Color(0xFFEAB308)),
-    APPETIZERS("Appetizers & Fries", Icons.Rounded.LocalFireDepartment, Color(0xFFFB7185)),
+    FRIES("Fries", Icons.Rounded.Fastfood, Color(0xFFF59E0B)),
+    APPETIZERS("Appetizers", Icons.Rounded.LocalFireDepartment, Color(0xFFFB7185)),
     PLATTERS("Platters & Sticks", Icons.Rounded.DinnerDining, Color(0xFFA78BFA)),
     BEVERAGES("Drinks & Sauces", Icons.Rounded.LocalDrink, Color(0xFF38BDF8));
 
     companion object {
-        fun fromNameOrLabel(raw: String): MenuCategory {
-            val cleaned = raw.trim()
+        fun fromNameOrLabel(raw: String): MenuCategory = resolve(rawCategory = raw)
+
+        fun resolve(
+            rawCategory: String,
+            itemName: String = "",
+            description: String = ""
+        ): MenuCategory {
+            val cleanedCat = rawCategory.trim()
+            val lowerName = itemName.trim().lowercase(Locale.US)
+            val lowerDesc = description.trim().lowercase(Locale.US)
+            val lowerCat = cleanedCat.lowercase(Locale.US)
+
+            // 1. Deals take top priority if explicitly marked as deal
+            if (lowerCat.contains("deal") || lowerName.contains("deal")) {
+                return DEALS
+            }
+
+            // 2. Unmistakable item-name overrides prevent Google Sheet fallback bugs
+            //    (e.g., "Loaded Fries (S)" or "Pizza Fries" mistakenly falling into Burgers or Pizza)
+            if (lowerName.isNotBlank()) {
+                when {
+                    lowerName.contains("fries") || lowerName.contains("fry") -> return FRIES
+                    lowerName.contains("platter") || lowerName.contains("cheese stick") || lowerName.contains("breadstick") -> return PLATTERS
+                    lowerName.contains("drink") ||
+                        lowerName.contains("cola") ||
+                        lowerName.contains("pepsi") ||
+                        lowerName.contains("sprite") ||
+                        lowerName.contains("7up") ||
+                        lowerName.contains("fanta") ||
+                        lowerName.contains("dew") ||
+                        lowerName.contains("liter") ||
+                        lowerName.contains("litre") ||
+                        lowerName.contains("soda") ||
+                        lowerName.contains("water") ||
+                        lowerName.contains("sauce") ||
+                        lowerName.contains("dip") ||
+                        lowerName.contains("dynamite") ||
+                        lowerName.contains("ketchup") -> return BEVERAGES
+                    lowerName.contains("shawarma") -> return SHAWARMA
+                    lowerName.contains("pasta") || lowerName.contains("alfredo") -> return PASTA
+                    lowerName.contains("sandwich") -> return SANDWICHES
+                    lowerName.contains("wrap") || lowerName.contains("roll") || lowerName.contains("pratha") || lowerName.contains("paratha") -> return WRAPS_ROLLS
+                    lowerName.contains("wing") || lowerName.contains("nugget") || lowerName.contains("hot shot") -> return APPETIZERS
+                    lowerName.contains("burger") -> return BURGERS
+                    lowerName.contains("pizza") || lowerName.contains("crust") || lowerName.contains("topping") -> return PIZZA
+                }
+            }
+
+            // 3. Match explicit category name or label
             return entries.firstOrNull {
-                it.name.equals(cleaned, ignoreCase = true) ||
-                    it.label.equals(cleaned, ignoreCase = true)
+                it.name.equals(cleanedCat, ignoreCase = true) ||
+                    it.label.equals(cleanedCat, ignoreCase = true)
             } ?: when {
-                cleaned.contains("deal", ignoreCase = true) -> DEALS
-                cleaned.contains("pizza", ignoreCase = true) || cleaned.contains("crust", ignoreCase = true) || cleaned.contains("topping", ignoreCase = true) -> PIZZA
-                cleaned.contains("burger", ignoreCase = true) -> BURGERS
-                cleaned.contains("sandwich", ignoreCase = true) -> SANDWICHES
-                cleaned.contains("wrap", ignoreCase = true) || cleaned.contains("roll", ignoreCase = true) || cleaned.contains("pratha", ignoreCase = true) -> WRAPS_ROLLS
-                cleaned.contains("shawarma", ignoreCase = true) -> SHAWARMA
-                cleaned.contains("pasta", ignoreCase = true) -> PASTA
-                cleaned.contains("wing", ignoreCase = true) || cleaned.contains("nugget", ignoreCase = true) || cleaned.contains("frie", ignoreCase = true) || cleaned.contains("appet", ignoreCase = true) -> APPETIZERS
-                cleaned.contains("platter", ignoreCase = true) || cleaned.contains("stick", ignoreCase = true) -> PLATTERS
-                cleaned.contains("drink", ignoreCase = true) || cleaned.contains("bev", ignoreCase = true) || cleaned.contains("sauce", ignoreCase = true) -> BEVERAGES
+                lowerCat.contains("deal") -> DEALS
+                lowerCat.contains("frie") || lowerCat.contains("fry") || lowerCat.contains("craving") -> FRIES
+                lowerCat.contains("pizza") || lowerCat.contains("crust") || lowerCat.contains("topping") -> PIZZA
+                lowerCat.contains("burger") -> BURGERS
+                lowerCat.contains("sandwich") -> SANDWICHES
+                lowerCat.contains("wrap") || lowerCat.contains("roll") || lowerCat.contains("pratha") || lowerCat.contains("paratha") -> WRAPS_ROLLS
+                lowerCat.contains("shawarma") -> SHAWARMA
+                lowerCat.contains("pasta") -> PASTA
+                lowerCat.contains("wing") || lowerCat.contains("nugget") || lowerCat.contains("appet") || lowerCat.contains("starter") || lowerCat.contains("snack") -> APPETIZERS
+                lowerCat.contains("platter") || lowerCat.contains("stick") -> PLATTERS
+                lowerCat.contains("drink") || lowerCat.contains("bev") || lowerCat.contains("sauce") || lowerCat.contains("dip") -> BEVERAGES
+                lowerDesc.contains("fries") -> FRIES
                 else -> BURGERS
             }
         }
@@ -239,10 +289,10 @@ object DefaultMenuCatalog {
         MenuItem("app_baked_wings_20", "Oven Baked Wings (20pcs)", 1350, "Appetizer", MenuCategory.APPETIZERS, "20 glazed oven-baked wings party pack", sortOrder = 93),
         MenuItem("app_nuggets_5", "Nuggets (5pcs)", 250, "Appetizer", MenuCategory.APPETIZERS, "5 golden crispy chicken nuggets", sortOrder = 94),
         MenuItem("app_nuggets_10", "Nuggets (10pcs)", 470, "Appetizer", MenuCategory.APPETIZERS, "10 golden crispy chicken nuggets", sortOrder = 95),
-        MenuItem("fries_plain", "Plain Fries", 180, "Cravings", MenuCategory.APPETIZERS, "Crispy salted golden potato fries", "S:180,L:330", sortOrder = 96),
-        MenuItem("fries_loaded", "Loaded Fries", 330, "Cravings", MenuCategory.APPETIZERS, "Fries topped with chicken chunks, cheese & sauces", "S:330,L:500", sortOrder = 97),
-        MenuItem("fries_pizza", "Pizza Fries", 350, "Cravings", MenuCategory.APPETIZERS, "Oven-baked fries with pizza sauce, olives & cheese", "S:350,L:600", sortOrder = 98),
-        MenuItem("fries_mayo_garlic", "Mayo Garlic Fries", 250, "Cravings", MenuCategory.APPETIZERS, "Crispy fries drizzled with ENE garlic mayo", "S:250,L:400", sortOrder = 99),
+        MenuItem("fries_plain", "Plain Fries", 180, "Fries", MenuCategory.FRIES, "Crispy salted golden potato fries", "S:180,L:330", sortOrder = 96),
+        MenuItem("fries_loaded", "Loaded Fries", 330, "Fries", MenuCategory.FRIES, "Fries topped with chicken chunks, cheese & sauces", "S:330,L:500", sortOrder = 97),
+        MenuItem("fries_pizza", "Pizza Fries", 350, "Fries", MenuCategory.FRIES, "Oven-baked fries with pizza sauce, olives & cheese", "S:350,L:600", sortOrder = 98),
+        MenuItem("fries_mayo_garlic", "Mayo Garlic Fries", 250, "Fries", MenuCategory.FRIES, "Crispy fries drizzled with ENE garlic mayo", "S:250,L:400", sortOrder = 99),
 
         // === PLATTERS & CHEESE STICKS ===
         MenuItem("platter_shawarma", "Shawarma Platter", 700, "Platter", MenuCategory.PLATTERS, "Open shawarma platter with pita, chicken, fries & sauces", sortOrder = 110),

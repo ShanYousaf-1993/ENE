@@ -421,10 +421,17 @@ private fun buildPaperMenuSections(liveItems: List<MenuItem>): List<PaperMenuSec
 
     val coreSections = listOf(
         matchOrFallback("pizza", "Pizza") {
-            !it.isDeal && (it.category == MenuCategory.PIZZA || it.name.contains("pizza", ignoreCase = true))
+            !it.isDeal &&
+                !it.name.contains("fries", ignoreCase = true) &&
+                (it.category == MenuCategory.PIZZA || it.name.contains("pizza", ignoreCase = true))
         },
         matchOrFallback("burger", "Burger") {
-            !it.isDeal && (it.category == MenuCategory.BURGERS || it.name.contains("burger", ignoreCase = true))
+            !it.isDeal &&
+                !it.name.contains("fries", ignoreCase = true) &&
+                (it.category == MenuCategory.BURGERS || it.name.contains("burger", ignoreCase = true))
+        },
+        matchOrFallback("fries", "Fries") {
+            !it.isDeal && (it.category == MenuCategory.FRIES || it.name.contains("fries", ignoreCase = true))
         },
         matchOrFallback("wraps", "Wraps") {
             !it.isDeal && (
@@ -437,11 +444,11 @@ private fun buildPaperMenuSections(liveItems: List<MenuItem>): List<PaperMenuSec
             !it.isDeal && (it.category == MenuCategory.PASTA || it.name.contains("pasta", ignoreCase = true))
         },
         matchOrFallback("sauce", "Sauce") {
-            !it.isDeal && (
-                it.name.contains("sauce", ignoreCase = true) ||
-                    it.name.contains("dip", ignoreCase = true) ||
-                    it.tag.contains("sauce", ignoreCase = true)
-                )
+            !it.isDeal &&
+                !it.name.contains("drink", ignoreCase = true) &&
+                !it.name.contains("liter", ignoreCase = true) &&
+                !it.name.contains("fries", ignoreCase = true) &&
+                (it.name.contains("sauce", ignoreCase = true) || it.name.contains("dip", ignoreCase = true))
         }
     )
 

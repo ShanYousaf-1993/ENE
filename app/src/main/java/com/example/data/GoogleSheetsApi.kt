@@ -498,21 +498,37 @@ class GoogleSheetsApi {
             if (price <= 0L && variants.isBlank()) return@mapIndexedNotNull null
 
             val catStr = pickStr(norm, "category", "cat", "group")
-            val category = MenuCategory.fromNameOrLabel(catStr)
+            val desc = pickStr(norm, "description", "details", "subtitle")
             val isDealStr = pickStr(norm, "isdeal", "deal")
-            val isDeal = isDealStr.equals("true", ignoreCase = true) || category == MenuCategory.DEALS
+            val isDeal = isDealStr.equals("true", ignoreCase = true) ||
+                catStr.contains("deal", ignoreCase = true) ||
+                name.contains("deal", ignoreCase = true)
+            val category = if (isDeal) MenuCategory.DEALS else MenuCategory.resolve(catStr, name, desc)
             val id = pickStr(norm, "id", "itemid").ifBlank {
                 "sheet_item_${idx}_${abs(name.hashCode()) % 9999}"
             }
             val sortOrder = pickStr(norm, "sortorder", "order").toIntOrNull() ?: (200 + idx)
+            val rawTag = pickStr(norm, "tag", "badge")
+            val resolvedTag = when {
+                rawTag.isNotBlank() -> rawTag
+                category == MenuCategory.BEVERAGES && (
+                    name.contains("sauce", ignoreCase = true) ||
+                        name.contains("dip", ignoreCase = true) ||
+                        name.contains("dynamite", ignoreCase = true) ||
+                        name.contains("mayo", ignoreCase = true) ||
+                        name.contains("ketchup", ignoreCase = true)
+                    ) -> "Sauce"
+                category == MenuCategory.BEVERAGES -> "Cold Drink"
+                else -> category.label
+            }
 
             MenuItem(
                 id = id,
                 name = name,
                 pricePkr = if (price > 0L) price else MenuItem.parseVariantsSpec(variants).firstOrNull()?.pricePkr ?: 0L,
-                tag = pickStr(norm, "tag", "badge").ifBlank { category.label },
-                category = if (isDeal) MenuCategory.DEALS else category,
-                description = pickStr(norm, "description", "details", "subtitle"),
+                tag = resolvedTag,
+                category = category,
+                description = desc,
                 variantsSpec = variants,
                 isDeal = isDeal,
                 sortOrder = sortOrder
