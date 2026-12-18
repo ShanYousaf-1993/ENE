@@ -147,6 +147,8 @@ fun EatAndEarnApp(
     val activeReceipt by viewModel.activeReceipt.collectAsStateWithLifecycle()
     val availableUpdate by viewModel.availableUpdate.collectAsStateWithLifecycle()
     val isRefreshingMenu by viewModel.isRefreshingMenu.collectAsStateWithLifecycle()
+    val isRefreshingOrders by viewModel.isRefreshingOrders.collectAsStateWithLifecycle()
+    val lastOrdersSyncedMillis by viewModel.lastOrdersSyncedMillis.collectAsStateWithLifecycle()
 
     val snackbarHostState = remember { SnackbarHostState() }
     var lastToastWasError by remember { mutableStateOf(false) }
@@ -214,6 +216,8 @@ fun EatAndEarnApp(
                         viewModel = viewModel,
                         isDarkTheme = isDarkTheme,
                         isRefreshingMenu = isRefreshingMenu,
+                        isRefreshingOrders = isRefreshingOrders,
+                        lastOrdersSyncedMillis = lastOrdersSyncedMillis,
                         onToggleTheme = viewModel::toggleThemeMode,
                         currentTab = currentTab,
                         onSelectTab = { currentTab = it },
@@ -236,7 +240,7 @@ fun EatAndEarnApp(
                 onDismiss = {
                     viewModel.dismissReceiptModal()
                     if (currentTab == CustomerDestination.CART) {
-                        currentTab = CustomerDestination.MENU
+                        currentTab = CustomerDestination.ORDERS
                     }
                 }
             )
@@ -258,6 +262,8 @@ private fun CustomerAppShell(
     viewModel: PosViewModel,
     isDarkTheme: Boolean,
     isRefreshingMenu: Boolean,
+    isRefreshingOrders: Boolean,
+    lastOrdersSyncedMillis: Long,
     onToggleTheme: () -> Unit,
     currentTab: CustomerDestination,
     onSelectTab: (CustomerDestination) -> Unit,
@@ -269,10 +275,13 @@ private fun CustomerAppShell(
     lastToastWasError: Boolean
 ) {
     val colors = EneTheme.colors
+    val activeOrderCount = remember(customerOrders) { customerOrders.count { it.isActiveOrder } }
 
     LaunchedEffect(currentTab) {
-        if (currentTab == CustomerDestination.MENU) {
-            viewModel.onMenuEntered()
+        when (currentTab) {
+            CustomerDestination.MENU -> viewModel.onMenuEntered()
+            CustomerDestination.ORDERS -> viewModel.onOrdersScreenEntered()
+            else -> Unit
         }
     }
 
@@ -315,7 +324,11 @@ private fun CustomerAppShell(
                                         NavIconWithBadge(
                                             icon = if (selected) dest.selectedIcon else dest.unselectedIcon,
                                             label = dest.label,
-                                            badgeCount = if (dest == CustomerDestination.CART) orderState.totalItemCount else 0
+                                            badgeCount = when (dest) {
+                                                CustomerDestination.CART -> orderState.totalItemCount
+                                                CustomerDestination.ORDERS -> activeOrderCount
+                                                else -> 0
+                                            }
                                         )
                                     },
                                     label = {
@@ -367,7 +380,11 @@ private fun CustomerAppShell(
                                     NavIconWithBadge(
                                         icon = if (selected) dest.selectedIcon else dest.unselectedIcon,
                                         label = dest.label,
-                                        badgeCount = if (dest == CustomerDestination.CART) orderState.totalItemCount else 0
+                                        badgeCount = when (dest) {
+                                            CustomerDestination.CART -> orderState.totalItemCount
+                                            CustomerDestination.ORDERS -> activeOrderCount
+                                            else -> 0
+                                        }
                                     )
                                 },
                                 label = { Text(dest.label) },
@@ -433,14 +450,19 @@ private fun CustomerAppShell(
                                 CustomerDestination.ORDERS -> CustomerOrdersProfileScreen(
                                     profile = profile,
                                     orders = customerOrders,
+                                    isRefreshingOrders = isRefreshingOrders,
+                                    lastSyncedMillis = lastOrdersSyncedMillis,
                                     isDarkTheme = isDarkTheme,
                                     onToggleTheme = onToggleTheme,
+                                    onPullToRefreshOrders = viewModel::onPullToRefreshOrders,
+                                    onSilentPollOrders = { viewModel.refreshOrdersSilentlyFromSheets(force = true) },
                                     onOrderClick = viewModel::openReceiptFromLedger,
                                     onReorderClick = { record ->
                                         if (viewModel.reorderFromLedger(record)) {
                                             onSelectTab(CustomerDestination.CART)
                                         }
                                     },
+                                    onBrowseMenu = { onSelectTab(CustomerDestination.MENU) },
                                     onLogout = viewModel::logoutCustomer
                                 )
                             }

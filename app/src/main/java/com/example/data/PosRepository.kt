@@ -185,6 +185,64 @@ class PosRepository(
         settingsStore.clearCustomerSession()
     }
 
+    suspend fun syncCustomerOrdersFromSheets(profile: CustomerProfile): Boolean {
+        if (!sheetsApi.isValidConfiguredUrl(API_URL)) return false
+        val result = sheetsApi.fetchOrdersFromSheets(
+            targetUrl = API_URL,
+            customerId = profile.customerId,
+            phone = profile.phone
+        )
+        val remoteEntries = result.getOrNull() ?: return false
+        if (remoteEntries.isEmpty()) return true
+
+        val localMap = dao.getAllOnce().associateBy { it.id.trim().uppercase() }
+        val profilePhoneDigits = profile.phone.filter { it.isDigit() }
+        val profileNameLower = profile.name.trim().lowercase()
+        val profileCustId = profile.customerId.trim()
+
+        val toUpsert = remoteEntries.mapNotNull { entry ->
+            val remote = entry.record
+            val key = remote.id.trim().uppercase()
+            val existing = localMap[key]
+
+            val matchesCustomerId = profileCustId.isNotBlank() &&
+                entry.customerId.equals(profileCustId, ignoreCase = true)
+            val remotePhoneDigits = remote.customerPhone.filter { it.isDigit() }
+            val labelDigits = remote.customerOrCategory.filter { it.isDigit() }
+            val matchesPhone = profilePhoneDigits.length >= 7 && (
+                remotePhoneDigits.endsWith(profilePhoneDigits.takeLast(7)) ||
+                    labelDigits.endsWith(profilePhoneDigits.takeLast(7))
+                )
+            val matchesName = profileNameLower.isNotBlank() &&
+                remote.customerOrCategory.lowercase().contains(profileNameLower)
+
+            if (existing == null && !matchesCustomerId && !matchesPhone && !matchesName) {
+                return@mapNotNull null
+            }
+
+            if (existing != null) {
+                existing.copy(
+                    status = remote.status,
+                    isSynced = true,
+                    itemsOrDescription = existing.itemsOrDescription.ifBlank { remote.itemsOrDescription },
+                    customerOrCategory = existing.customerOrCategory.ifBlank { remote.customerOrCategory },
+                    customerPhone = existing.customerPhone.ifBlank { remote.customerPhone },
+                    amount = if (existing.amount > 0L) existing.amount else remote.amount
+                )
+            } else {
+                remote.copy(
+                    customerPhone = remote.customerPhone.ifBlank { profile.phone },
+                    customerOrCategory = remote.customerOrCategory.ifBlank { profile.name }
+                ).toEntity()
+            }
+        }
+
+        if (toUpsert.isNotEmpty()) {
+            dao.upsertAll(toUpsert)
+        }
+        return true
+    }
+
     suspend fun saveTransaction(
         record: LedgerRecord,
         customerId: String,
@@ -198,7 +256,8 @@ class PosRepository(
             paymentMethod = record.paymentMethod,
             amount = record.amount,
             customerId = customerId,
-            phone = phone
+            phone = phone,
+            status = "Pending"
         )
 
         val postResult = sheetsApi.postTransaction(API_URL, payload)

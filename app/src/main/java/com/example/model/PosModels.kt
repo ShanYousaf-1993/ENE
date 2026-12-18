@@ -153,6 +153,69 @@ enum class PaymentMethod(val label: String, val shortLabel: String, val icon: Im
     BANK_TRANSFER("Bank Transfer", "Bank", Icons.Rounded.AccountBalance)
 }
 
+enum class OrderStatus(
+    val label: String,
+    val stepIndex: Int,
+    val isTerminal: Boolean
+) {
+    PENDING("Order Placed", 0, false),
+    CONFIRMED("Confirmed", 1, false),
+    PREPARING("Preparing", 1, false),
+    OUT_FOR_DELIVERY("Out for Delivery", 2, false),
+    DELIVERED("Delivered", 3, true),
+    CANCELLED("Cancelled", -1, true);
+
+    fun displayLabel(orderType: String): String {
+        return if (this == OUT_FOR_DELIVERY && !orderType.equals("Delivery", ignoreCase = true)) {
+            "Ready for Pickup"
+        } else {
+            label
+        }
+    }
+
+    companion object {
+        fun fromRaw(raw: String?): OrderStatus {
+            val cleaned = raw.orEmpty().trim().lowercase(Locale.US)
+            if (cleaned.isBlank()) return PENDING
+            return when {
+                cleaned.contains("cancel") ||
+                    cleaned.contains("reject") ||
+                    cleaned.contains("declin") ||
+                    cleaned.contains("void") -> CANCELLED
+
+                cleaned.contains("deliver") ||
+                    cleaned.contains("complet") ||
+                    cleaned == "done" ||
+                    cleaned.contains("served") ||
+                    cleaned.contains("picked") ||
+                    cleaned.contains("finish") ||
+                    cleaned == "closed" -> DELIVERED
+
+                cleaned.contains("out") ||
+                    cleaned.contains("way") ||
+                    cleaned.contains("dispatch") ||
+                    cleaned.contains("rider") ||
+                    cleaned.contains("ready") ||
+                    cleaned.contains("serving") -> OUT_FOR_DELIVERY
+
+                cleaned.contains("prepar") ||
+                    cleaned.contains("cook") ||
+                    cleaned.contains("kitchen") ||
+                    cleaned.contains("bak") ||
+                    cleaned.contains("progress") ||
+                    cleaned.contains("process") -> PREPARING
+
+                cleaned.contains("confirm") ||
+                    cleaned.contains("accept") ||
+                    cleaned.contains("approv") ||
+                    cleaned.contains("receiv") -> CONFIRMED
+
+                else -> PENDING
+            }
+        }
+    }
+}
+
 data class PriceVariant(
     val label: String,
     val pricePkr: Long
@@ -330,10 +393,14 @@ data class LedgerRecord(
     val timestampMillis: Long,
     val isSynced: Boolean,
     val customerPhone: String = "",
-    val discountPkr: Long = 0L
+    val discountPkr: Long = 0L,
+    val status: String = OrderStatus.PENDING.label
 ) {
     val isSale: Boolean get() = type.equals("Sale", ignoreCase = true)
     val isExpense: Boolean get() = type.equals("Expense", ignoreCase = true)
+    val orderStatus: OrderStatus get() = OrderStatus.fromRaw(status)
+    val isActiveOrder: Boolean get() = isSale && !orderStatus.isTerminal
+    val isHistoryOrder: Boolean get() = isSale && orderStatus.isTerminal
 }
 
 data class ReceiptData(

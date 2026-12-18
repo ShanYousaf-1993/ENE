@@ -1,7 +1,9 @@
 package com.example.data
 
+import com.example.model.LedgerRecord
 import com.example.model.MenuCategory
 import com.example.model.MenuItem
+import com.example.model.OrderStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
@@ -11,7 +13,10 @@ import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
+import java.net.URLEncoder
+import java.text.SimpleDateFormat
 import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.TimeUnit
 import kotlin.math.abs
 import kotlin.math.roundToLong
@@ -26,7 +31,8 @@ data class SheetPayload(
     val paymentMethod: String,
     val amount: Long,
     val customerId: String = "",
-    val phone: String = ""
+    val phone: String = "",
+    val status: String = "Pending"
 ) {
     fun toJsonString(): String {
         return JSONObject().apply {
@@ -39,9 +45,16 @@ data class SheetPayload(
             put("customerId", customerId)
             put("phone", phone)
             put("customerPhone", phone)
+            put("status", status)
+            put("orderStatus", status)
         }.toString()
     }
 }
+
+data class RemoteOrderEntry(
+    val record: LedgerRecord,
+    val customerId: String = ""
+)
 
 data class UserRegistrationPayload(
     val name: String,
@@ -141,6 +154,38 @@ class GoogleSheetsApi {
         targetUrl: String = API_URL,
         app: String = "customer"
     ): Result<String> = getRawString(targetUrl, queryParams = "action=appConfig&app=$app")
+
+    /**
+     * Fetches customer orders & latest Admin POS statuses from Google Sheets.
+     * Supports both `?action=orders&customerId=...&phone=...` and default sheet GET endpoints.
+     */
+    suspend fun fetchOrdersFromSheets(
+        targetUrl: String = API_URL,
+        customerId: String = "",
+        phone: String = ""
+    ): Result<List<RemoteOrderEntry>> {
+        val params = buildList {
+            add("action=orders")
+            if (customerId.isNotBlank()) {
+                add("customerId=${URLEncoder.encode(customerId.trim(), "UTF-8")}")
+            }
+            if (phone.isNotBlank()) {
+                add("phone=${URLEncoder.encode(phone.trim(), "UTF-8")}")
+            }
+        }.joinToString("&")
+
+        val actionRes = getRawString(targetUrl, queryParams = params)
+        val parsedFromAction = actionRes.getOrNull()?.let { parseOrdersResponse(it) }
+        if (parsedFromAction != null) {
+            return Result.success(parsedFromAction)
+        }
+
+        // Fallback: default GET endpoint (used by many Apps Script POS ledgers)
+        val defaultRes = getRawString(targetUrl, queryParams = null)
+        return defaultRes.mapCatching { body ->
+            parseOrdersResponse(body).orEmpty()
+        }
+    }
 
     suspend fun postTransaction(
         targetUrl: String = API_URL,
@@ -534,6 +579,178 @@ class GoogleSheetsApi {
                 sortOrder = sortOrder
             )
         }
+    }
+
+    /**
+     * Parses orders/transactions returned by Google Apps Script.
+     * Returns null when the response clearly does not represent an orders payload
+     * (e.g., error object or menu catalog response) so caller can safely try fallback.
+     */
+    internal fun parseOrdersResponse(rawJson: String): List<RemoteOrderEntry>? {
+        val trimmed = rawJson.trim()
+        if (trimmed.isBlank()) return null
+
+        if (trimmed.startsWith("{")) {
+            val root = try {
+                JSONObject(trimmed)
+            } catch (_: Exception) {
+                return null
+            }
+            val normRoot = normalizeKeys(root)
+            val rootStatus = pickStr(normRoot, "status", "result").lowercase(Locale.US)
+            if (rootStatus == "error" || rootStatus == "fail" || rootStatus == "failed") {
+                return null
+            }
+            // Reject menu-only payloads
+            if (root.has("menu") && !root.has("orders") && !root.has("transactions") && !root.has("sales")) {
+                return null
+            }
+        }
+
+        val array = try {
+            extractOrdersArray(trimmed)
+        } catch (_: Exception) {
+            return null
+        } ?: return null
+
+        if (array.length() == 0) return emptyList()
+
+        val objects: List<JSONObject> = if (array.opt(0) is JSONArray) {
+            val headerRow = array.optJSONArray(0) ?: return null
+            val headers = (0 until headerRow.length()).map { headerRow.optString(it).trim() }
+            val lowerHeaders = headers.map { it.lowercase(Locale.US) }
+            val looksLikeOrders = lowerHeaders.any {
+                it.contains("order") || it.contains("customer") || it.contains("amount") ||
+                    it.contains("payment") || it.contains("items") || it.contains("status")
+            }
+            if (!looksLikeOrders) return null
+            (1 until array.length()).mapNotNull { i ->
+                val row = array.optJSONArray(i) ?: return@mapNotNull null
+                JSONObject().apply {
+                    for (c in headers.indices) {
+                        if (headers[c].isNotBlank()) put(headers[c], row.opt(c))
+                    }
+                }
+            }
+        } else {
+            (0 until array.length()).mapNotNull { array.optJSONObject(it) }
+        }
+
+        if (objects.isEmpty()) return emptyList()
+
+        // Guard: reject menu arrays accidentally returned by default GET
+        val firstNorm = normalizeKeys(objects.first())
+        val looksLikeMenu = firstNorm.containsKey("variants") ||
+            firstNorm.containsKey("variantsspec") ||
+            firstNorm.containsKey("isdeal") ||
+            (firstNorm.containsKey("price") && !firstNorm.containsKey("amount") && !firstNorm.containsKey("orderid") && !firstNorm.containsKey("customerorcategory") && !firstNorm.containsKey("itemsordescription"))
+        if (looksLikeMenu) return null
+
+        return objects.mapNotNull { obj ->
+            val norm = normalizeKeys(obj)
+            val rawType = pickStr(norm, "type", "recordtype").ifBlank { "Sale" }
+            if (rawType.equals("Expense", ignoreCase = true)) return@mapNotNull null
+
+            val rawId = pickStr(norm, "orderid", "id", "transactionid", "orderno", "ordernumber", "invoiceid")
+            val orderId = normalizeOrderId(rawId)
+            if (orderId.isBlank()) return@mapNotNull null
+
+            val customerId = normalizeCustomerId(pickStr(norm, "customerid", "userid", "cid"))
+            val phone = pickStr(norm, "phone", "customerphone", "contactnumber", "mobile", "contact")
+            val customerLabel = pickStr(norm, "customerorcategory", "customer", "customername", "name", "client")
+            val itemsDesc = pickStr(norm, "itemsordescription", "items", "orderitems", "description", "details")
+            val orderType = pickStr(norm, "ordertype", "service", "deliverytype", "mode").ifBlank { "Delivery" }
+            val paymentMethod = pickStr(norm, "paymentmethod", "payment", "paymethod").ifBlank { "Cash" }
+
+            val rawAmount = pickStr(norm, "amount", "grandtotal", "total", "netamount", "price")
+                .replace("PKR", "", ignoreCase = true)
+                .replace("Rs.", "", ignoreCase = true)
+                .replace(",", "")
+                .trim()
+            val amount = rawAmount.toDoubleOrNull()?.roundToLong()?.let { abs(it) } ?: 0L
+
+            val rawDiscount = pickStr(norm, "discount", "discountpkr")
+                .replace("PKR", "", ignoreCase = true)
+                .replace("Rs.", "", ignoreCase = true)
+                .replace(",", "")
+                .trim()
+            val discount = rawDiscount.toDoubleOrNull()?.roundToLong()?.let { abs(it) } ?: 0L
+
+            val rawStatus = pickStr(norm, "orderstatus", "deliverystatus", "status", "state", "stage")
+            val parsedStatus = OrderStatus.fromRaw(rawStatus).label
+
+            val rawTimestamp = pickStr(norm, "timestampmillis", "timestamp", "datetime", "date", "createdat", "time")
+            val timestampMillis = parseFlexibleTimestamp(rawTimestamp)
+
+            RemoteOrderEntry(
+                record = LedgerRecord(
+                    id = orderId,
+                    type = "Sale",
+                    orderType = orderType,
+                    customerOrCategory = customerLabel,
+                    itemsOrDescription = itemsDesc,
+                    paymentMethod = paymentMethod,
+                    amount = amount,
+                    timestampMillis = timestampMillis,
+                    isSynced = true,
+                    customerPhone = phone,
+                    discountPkr = discount,
+                    status = parsedStatus
+                ),
+                customerId = customerId
+            )
+        }
+    }
+
+    private fun extractOrdersArray(trimmed: String): JSONArray? {
+        return when {
+            trimmed.startsWith("[") -> JSONArray(trimmed)
+            trimmed.startsWith("{") -> {
+                val root = JSONObject(trimmed)
+                when {
+                    root.has("orders") && root.optJSONArray("orders") != null -> root.getJSONArray("orders")
+                    root.has("transactions") && root.optJSONArray("transactions") != null -> root.getJSONArray("transactions")
+                    root.has("sales") && root.optJSONArray("sales") != null -> root.getJSONArray("sales")
+                    root.has("data") && root.optJSONArray("data") != null -> root.getJSONArray("data")
+                    root.has("rows") && root.optJSONArray("rows") != null -> root.getJSONArray("rows")
+                    root.has("values") && root.optJSONArray("values") != null -> root.getJSONArray("values")
+                    else -> null
+                }
+            }
+            else -> null
+        }
+    }
+
+    private fun parseFlexibleTimestamp(raw: String): Long {
+        if (raw.isBlank()) return System.currentTimeMillis()
+        raw.toLongOrNull()?.let { numeric ->
+            return if (numeric in 1_000_000_000L..9_999_999_999L) numeric * 1000L else numeric
+        }
+        val patterns = listOf(
+            "yyyy-MM-dd'T'HH:mm:ss.SSS'Z'",
+            "yyyy-MM-dd'T'HH:mm:ss'Z'",
+            "yyyy-MM-dd'T'HH:mm:ss.SSSXXX",
+            "yyyy-MM-dd'T'HH:mm:ssXXX",
+            "dd MMM yyyy, hh:mm a",
+            "yyyy-MM-dd HH:mm:ss",
+            "MM/dd/yyyy HH:mm:ss",
+            "dd/MM/yyyy HH:mm:ss",
+            "yyyy-MM-dd"
+        )
+        for (pattern in patterns) {
+            try {
+                val sdf = SimpleDateFormat(pattern, Locale.US).apply {
+                    if (pattern.endsWith("'Z'")) {
+                        timeZone = TimeZone.getTimeZone("UTC")
+                    }
+                }
+                val parsed = sdf.parse(raw)
+                if (parsed != null) return parsed.time
+            } catch (_: Exception) {
+                // Try next format
+            }
+        }
+        return System.currentTimeMillis()
     }
 
     private fun extractJsonArray(trimmed: String): JSONArray {

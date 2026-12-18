@@ -122,6 +122,12 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
     private val _isRefreshingMenu = MutableStateFlow(false)
     val isRefreshingMenu: StateFlow<Boolean> = _isRefreshingMenu.asStateFlow()
 
+    private val _isRefreshingOrders = MutableStateFlow(false)
+    val isRefreshingOrders: StateFlow<Boolean> = _isRefreshingOrders.asStateFlow()
+
+    private val _lastOrdersSyncedMillis = MutableStateFlow(0L)
+    val lastOrdersSyncedMillis: StateFlow<Long> = _lastOrdersSyncedMillis.asStateFlow()
+
     private val _toastEvents = MutableSharedFlow<ToastMessage>(extraBufferCapacity = 8)
     val toastEvents: SharedFlow<ToastMessage> = _toastEvents.asSharedFlow()
 
@@ -151,9 +157,11 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     private var menuRefreshJob: Job? = null
+    private var ordersRefreshJob: Job? = null
     private var updateCheckJob: Job? = null
     private var lastForegroundRefreshMillis: Long = 0L
     private var lastMenuRefreshMillis: Long = 0L
+    private var lastOrdersRefreshAttemptMillis: Long = 0L
     private var dismissedUpdateVersionCodeInSession: Int = 0
 
     init {
@@ -183,6 +191,60 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
      */
     fun onMenuEntered() {
         refreshMenuOnlyFromSheets(force = false)
+    }
+
+    /**
+     * Called automatically when entering My Orders or polling live order statuses.
+     */
+    fun onOrdersScreenEntered() {
+        refreshOrdersSilentlyFromSheets(force = false)
+    }
+
+    /**
+     * Triggered by pull-to-refresh or the live Refresh button on My Orders (Track / History).
+     */
+    fun onPullToRefreshOrders() {
+        if (_isRefreshingOrders.value) return
+        viewModelScope.launch {
+            _isRefreshingOrders.value = true
+            try {
+                val profile = customerProfile.value ?: repository.getCurrentCustomerProfile()
+                val synced = if (profile != null) {
+                    repository.syncCustomerOrdersFromSheets(profile)
+                } else {
+                    false
+                }
+                if (synced) {
+                    val now = System.currentTimeMillis()
+                    lastOrdersRefreshAttemptMillis = now
+                    _lastOrdersSyncedMillis.value = now
+                }
+                emitToast(
+                    text = if (synced) "Order status updated!" else "Showing latest saved orders (check internet to sync)",
+                    isError = !synced
+                )
+            } finally {
+                _isRefreshingOrders.value = false
+            }
+        }
+    }
+
+    fun refreshOrdersSilentlyFromSheets(force: Boolean) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastOrdersRefreshAttemptMillis < ORDERS_REFRESH_DEBOUNCE_MS) {
+            return
+        }
+        lastOrdersRefreshAttemptMillis = now
+
+        if (ordersRefreshJob?.isActive != true) {
+            ordersRefreshJob = viewModelScope.launch {
+                val profile = customerProfile.value ?: repository.getCurrentCustomerProfile() ?: return@launch
+                val synced = repository.syncCustomerOrdersFromSheets(profile)
+                if (synced) {
+                    _lastOrdersSyncedMillis.value = System.currentTimeMillis()
+                }
+            }
+        }
     }
 
     /**
@@ -230,6 +292,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
         lastForegroundRefreshMillis = now
 
         refreshMenuOnlyFromSheets(force = true)
+        refreshOrdersSilentlyFromSheets(force = force)
 
         if (updateCheckJob?.isActive != true) {
             updateCheckJob = viewModelScope.launch {
@@ -255,6 +318,7 @@ class PosViewModel(application: Application) : AndroidViewModel(application) {
 
     companion object {
         private const val FOREGROUND_REFRESH_DEBOUNCE_MS = 1_500L
+        private const val ORDERS_REFRESH_DEBOUNCE_MS = 4_000L
     }
 
     fun onUpdateNowClicked() {

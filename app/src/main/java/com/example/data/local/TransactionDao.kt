@@ -25,6 +25,12 @@ interface TransactionDao {
     @Query("UPDATE transactions SET isSynced = 1 WHERE id = :id")
     suspend fun markSynced(id: String)
 
+    @Query("SELECT * FROM transactions ORDER BY timestampMillis DESC")
+    suspend fun getAllOnce(): List<TransactionEntity>
+
+    @Query("UPDATE transactions SET status = :status, isSynced = 1 WHERE id = :id")
+    suspend fun updateStatus(id: String, status: String)
+
     @Query("DELETE FROM transactions WHERE isSynced = 1")
     suspend fun clearSyncedCache()
 

@@ -16,7 +16,8 @@ data class TransactionEntity(
     val timestampMillis: Long,
     val isSynced: Boolean,
     val customerPhone: String = "",
-    val discountPkr: Long = 0L
+    val discountPkr: Long = 0L,
+    val status: String = "Order Placed"
 ) {
     fun toLedgerRecord(): LedgerRecord = LedgerRecord(
         id = id,
@@ -29,7 +30,8 @@ data class TransactionEntity(
         timestampMillis = timestampMillis,
         isSynced = isSynced,
         customerPhone = customerPhone,
-        discountPkr = discountPkr
+        discountPkr = discountPkr,
+        status = status
     )
 }
 
@@ -44,5 +46,6 @@ fun LedgerRecord.toEntity(): TransactionEntity = TransactionEntity(
     timestampMillis = timestampMillis,
     isSynced = isSynced,
     customerPhone = customerPhone,
-    discountPkr = discountPkr
+    discountPkr = discountPkr,
+    status = status
 )

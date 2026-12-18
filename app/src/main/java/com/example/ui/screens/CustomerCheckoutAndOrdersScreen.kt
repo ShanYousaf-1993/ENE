@@ -35,9 +35,14 @@ import androidx.compose.material.icons.rounded.DeliveryDining
 import androidx.compose.material.icons.rounded.Directions
 import androidx.compose.material.icons.rounded.EditNote
 import androidx.compose.material.icons.rounded.Email
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.LocalShipping
 import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Phone
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.RestaurantMenu
@@ -46,6 +51,7 @@ import androidx.compose.material.icons.rounded.TakeoutDining
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -57,14 +63,21 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -77,11 +90,16 @@ import com.example.model.OrderType
 import com.example.model.PaymentMethod
 import com.example.model.PkrFormatter
 import com.example.ui.components.CartItemPhoto
+import com.example.ui.components.LiveOrderTrackingCard
 import com.example.ui.components.MenuItemPhoto
+import com.example.ui.components.OrderHistoryCard
+import com.example.ui.components.OrdersSegmentedTabs
+import com.example.ui.components.OrdersSubTab
 import com.example.ui.components.openRestaurantDirections
 import com.example.ui.theme.EneTheme
 import com.example.ui.theme.JetBrainsMono
 import com.example.viewmodel.CustomerOrderUiState
+import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -965,81 +983,123 @@ fun CustomerCartScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CustomerOrdersProfileScreen(
     profile: CustomerProfile?,
     orders: List<LedgerRecord>,
+    isRefreshingOrders: Boolean,
+    lastSyncedMillis: Long,
     isDarkTheme: Boolean,
     onToggleTheme: () -> Unit,
+    onPullToRefreshOrders: () -> Unit,
+    onSilentPollOrders: () -> Unit,
     onOrderClick: (LedgerRecord) -> Unit,
     onReorderClick: (LedgerRecord) -> Unit,
+    onBrowseMenu: () -> Unit,
     onLogout: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = EneTheme.colors
     val context = LocalContext.current
 
-    LazyColumn(
-        modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        // Profile Card
-        item(key = "customer_profile_card") {
-            Surface(
-                shape = RoundedCornerShape(22.dp),
-                color = colors.surface,
-                border = BorderStroke(1.dp, colors.border),
-                shadowElevation = if (colors.isDark) 0.dp else 1.5.dp
-            ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(54.dp)
-                                .clip(CircleShape)
-                                .background(colors.amberContainer),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            val initials = profile?.name
-                                ?.split(" ")
-                                ?.take(2)
-                                ?.mapNotNull { it.firstOrNull()?.uppercaseChar() }
-                                ?.joinToString("")
-                                ?.ifBlank { "EN" } ?: "EN"
-                            Text(
-                                text = initials,
-                                style = MaterialTheme.typography.titleLarge.copy(
-                                    fontFamily = JetBrainsMono,
-                                    fontWeight = FontWeight.ExtraBold
-                                ),
-                                color = colors.amberBright
-                            )
-                        }
+    val activeOrders = remember(orders) { orders.filter { it.isActiveOrder } }
+    val historyOrders = remember(orders) { orders.filter { it.isHistoryOrder } }
 
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = profile?.name ?: "Guest Customer",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = colors.textPrimary
-                            )
-                            Surface(
-                                shape = RoundedCornerShape(999.dp),
-                                color = colors.emeraldContainer,
-                                modifier = Modifier.padding(top = 4.dp)
+    var selectedSubTab by rememberSaveable {
+        mutableStateOf(
+            if (activeOrders.isNotEmpty() || historyOrders.isEmpty()) OrdersSubTab.TRACK
+            else OrdersSubTab.HISTORY
+        )
+    }
+    var accountExpanded by rememberSaveable { mutableStateOf(false) }
+
+    // Auto-switch to Track whenever a brand-new active order arrives and History was previously empty
+    var lastActiveCount by remember { mutableStateOf(activeOrders.size) }
+    LaunchedEffect(activeOrders.size) {
+        if (activeOrders.size > lastActiveCount) {
+            selectedSubTab = OrdersSubTab.TRACK
+        }
+        lastActiveCount = activeOrders.size
+    }
+
+    // Live auto-poll every 15 seconds while viewing active orders in Track
+    LaunchedEffect(selectedSubTab, activeOrders.isNotEmpty()) {
+        if (selectedSubTab == OrdersSubTab.TRACK && activeOrders.isNotEmpty()) {
+            while (true) {
+                delay(15_000L)
+                onSilentPollOrders()
+            }
+        }
+    }
+
+    PullToRefreshBox(
+        isRefreshing = isRefreshingOrders,
+        onRefresh = onPullToRefreshOrders,
+        modifier = modifier.fillMaxSize()
+    ) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 28.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // 1. Compact Customer Profile Header (tap to expand Account, Directions, Theme & Sign Out)
+            item(key = "customer_profile_card") {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = colors.surface,
+                    border = BorderStroke(1.dp, colors.border),
+                    shadowElevation = if (colors.isDark) 0.dp else 1.5.dp
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { accountExpanded = !accountExpanded }
+                                .testTag("profile_expand_toggle")
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(46.dp)
+                                    .clip(CircleShape)
+                                    .background(colors.amberContainer),
+                                contentAlignment = Alignment.Center
                             ) {
+                                val initials = profile?.name
+                                    ?.split(" ")
+                                    ?.take(2)
+                                    ?.mapNotNull { it.firstOrNull()?.uppercaseChar() }
+                                    ?.joinToString("")
+                                    ?.ifBlank { "EN" } ?: "EN"
+                                Text(
+                                    text = initials,
+                                    style = MaterialTheme.typography.titleMedium.copy(
+                                        fontFamily = JetBrainsMono,
+                                        fontWeight = FontWeight.ExtraBold
+                                    ),
+                                    color = colors.amberBright
+                                )
+                            }
+
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = profile?.name ?: "Guest Customer",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold),
+                                    color = colors.textPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Rounded.CloudDone,
@@ -1047,392 +1107,371 @@ fun CustomerOrdersProfileScreen(
                                         tint = colors.emerald,
                                         modifier = Modifier.size(13.dp)
                                     )
-                                    val memberBase = if (profile?.isSyncedToUsersSheet == true) {
-                                        "Verified Eat & Earn Member"
-                                    } else {
-                                        "Eat & Earn Member"
-                                    }
                                     val customerId = profile?.customerId.orEmpty()
-                                    val memberLabel = if (customerId.isNotBlank()) {
-                                        "$memberBase • $customerId"
-                                    } else {
-                                        memberBase
+                                    val phoneVal = profile?.phone.orEmpty()
+                                    val subLabel = buildString {
+                                        if (customerId.isNotBlank()) append(customerId)
+                                        if (customerId.isNotBlank() && phoneVal.isNotBlank()) append(" • ")
+                                        if (phoneVal.isNotBlank()) append(phoneVal)
+                                        if (isBlank()) append("Eat & Earn Member")
                                     }
                                     Text(
-                                        text = memberLabel,
+                                        text = subLabel,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = colors.emerald
+                                        color = colors.textSecondary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
-                        }
-                    }
 
-                    val phoneValue = profile?.phone.orEmpty()
-                    if (phoneValue.isNotBlank()) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Phone,
-                                contentDescription = null,
-                                tint = colors.amberSoft,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = phoneValue,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.textSecondary
-                            )
-                        }
-                    }
-
-                    val emailValue = profile?.email.orEmpty()
-                    if (emailValue.isNotBlank()) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.Email,
-                                contentDescription = null,
-                                tint = colors.amberSoft,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Text(
-                                text = emailValue,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = colors.textSecondary
-                            )
-                        }
-                    }
-
-                    // 1-Tap Google Maps Directions Row for Dine-In & Takeaway
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = colors.bg,
-                        border = BorderStroke(1.dp, colors.border.copy(alpha = 0.7f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable { openRestaurantDirections(context) }
-                            .testTag("profile_directions_button")
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                modifier = Modifier.weight(1f),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            IconButton(
+                                onClick = { accountExpanded = !accountExpanded },
+                                modifier = Modifier.testTag("profile_expand_icon")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Rounded.Directions,
-                                    contentDescription = null,
-                                    tint = colors.amberBright,
-                                    modifier = Modifier.size(20.dp)
+                                    imageVector = if (accountExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                    contentDescription = if (accountExpanded) "Hide account details" else "Show account details",
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier.size(22.dp)
                                 )
-                                Column {
-                                    Text(
-                                        text = "Restaurant Directions",
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = colors.textPrimary
-                                    )
-                                    Text(
-                                        text = "Samundri Road, Hari Singh Pul",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = colors.textSecondary
-                                    )
-                                }
                             }
-                            Text(
-                                text = "Open Maps",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                color = colors.amberSoft
-                            )
                         }
-                    }
 
-                    // Dual Theme Switcher Row
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = colors.bg,
-                        border = BorderStroke(1.dp, colors.border.copy(alpha = 0.7f)),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .clickable(onClick = onToggleTheme)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        AnimatedVisibility(visible = accountExpanded) {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.padding(top = 2.dp)
                             ) {
-                                Icon(
-                                    imageVector = if (isDarkTheme) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
-                                    contentDescription = null,
-                                    tint = colors.amberBright,
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Column {
-                                    Text(
-                                        text = "App Theme",
-                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = colors.textPrimary
+                                HorizontalDivider(color = colors.border.copy(alpha = 0.6f))
+
+                                val emailValue = profile?.email.orEmpty()
+                                if (emailValue.isNotBlank()) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Email,
+                                            contentDescription = null,
+                                            tint = colors.amberSoft,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Text(
+                                            text = emailValue,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = colors.textSecondary
+                                        )
+                                    }
+                                }
+
+                                // 1-Tap Google Maps Directions Row
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = colors.bg,
+                                    border = BorderStroke(1.dp, colors.border.copy(alpha = 0.7f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable { openRestaurantDirections(context) }
+                                        .testTag("profile_directions_button")
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.weight(1f),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Directions,
+                                                contentDescription = null,
+                                                tint = colors.amberBright,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                            Column {
+                                                Text(
+                                                    text = "Restaurant Directions",
+                                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = colors.textPrimary
+                                                )
+                                                Text(
+                                                    text = "Samundri Road, Hari Singh Pul",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = colors.textSecondary
+                                                )
+                                            }
+                                        }
+                                        Text(
+                                            text = "Open Maps",
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                                            color = colors.amberSoft
+                                        )
+                                    }
+                                }
+
+                                // Dual Theme Switcher Row
+                                Surface(
+                                    shape = RoundedCornerShape(14.dp),
+                                    color = colors.bg,
+                                    border = BorderStroke(1.dp, colors.border.copy(alpha = 0.7f)),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clip(RoundedCornerShape(14.dp))
+                                        .clickable(onClick = onToggleTheme)
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = if (isDarkTheme) Icons.Rounded.DarkMode else Icons.Rounded.LightMode,
+                                                contentDescription = null,
+                                                tint = colors.amberBright,
+                                                modifier = Modifier.size(20.dp)
+                                            )
+                                            Column {
+                                                Text(
+                                                    text = "App Theme",
+                                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                                    color = colors.textPrimary
+                                                )
+                                                Text(
+                                                    text = if (isDarkTheme) "Dark Mode Active" else "Light Mode Active",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = colors.textSecondary
+                                                )
+                                            }
+                                        }
+                                        Switch(
+                                            checked = isDarkTheme,
+                                            onCheckedChange = { onToggleTheme() },
+                                            colors = SwitchDefaults.colors(
+                                                checkedThumbColor = colors.onAmber,
+                                                checkedTrackColor = colors.amber,
+                                                uncheckedThumbColor = colors.amberBright,
+                                                uncheckedTrackColor = colors.surfaceElevated,
+                                                uncheckedBorderColor = colors.border
+                                            ),
+                                            modifier = Modifier.testTag("profile_theme_switch")
+                                        )
+                                    }
+                                }
+
+                                OutlinedButton(
+                                    onClick = onLogout,
+                                    border = BorderStroke(1.dp, colors.coral.copy(alpha = 0.5f)),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(48.dp)
+                                        .testTag("customer_logout_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.Logout,
+                                        contentDescription = null,
+                                        tint = colors.coral,
+                                        modifier = Modifier.size(18.dp)
                                     )
-                                    Text(
-                                        text = if (isDarkTheme) "Dark Mode Active" else "Light Mode Active",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = colors.textSecondary
-                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Sign Out", color = colors.coral, fontWeight = FontWeight.Bold)
                                 }
                             }
-                            Switch(
-                                checked = isDarkTheme,
-                                onCheckedChange = { onToggleTheme() },
-                                colors = SwitchDefaults.colors(
-                                    checkedThumbColor = colors.onAmber,
-                                    checkedTrackColor = colors.amber,
-                                    uncheckedThumbColor = colors.amberBright,
-                                    uncheckedTrackColor = colors.surfaceElevated,
-                                    uncheckedBorderColor = colors.border
-                                ),
-                                modifier = Modifier.testTag("profile_theme_switch")
-                            )
                         }
-                    }
-
-                    OutlinedButton(
-                        onClick = onLogout,
-                        border = BorderStroke(1.dp, colors.coral.copy(alpha = 0.5f)),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                            .testTag("customer_logout_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.Logout,
-                            contentDescription = null,
-                            tint = colors.coral,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Sign Out", color = colors.coral, fontWeight = FontWeight.Bold)
                     }
                 }
             }
-        }
 
-        // My Orders Header
-        item(key = "my_orders_header") {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "MY RECENT ORDERS",
-                    style = MaterialTheme.typography.labelSmall.copy(
-                        letterSpacing = 1.2.sp,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    color = colors.textSecondary
-                )
-                Text(
-                    text = "${orders.size} orders",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.textMuted
+            // 2. Track & History Segmented Switcher
+            item(key = "orders_segmented_tabs") {
+                OrdersSegmentedTabs(
+                    selectedTab = selectedSubTab,
+                    activeCount = activeOrders.size,
+                    historyCount = historyOrders.size,
+                    onSelectTab = { selectedSubTab = it }
                 )
             }
-        }
 
-        if (orders.isEmpty()) {
-            item(key = "empty_customer_orders") {
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = colors.surface,
-                    border = BorderStroke(1.dp, colors.border)
+            // 3. Live Sync Header Bar with Manual Refresh Action
+            item(key = "orders_status_sync_bar") {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ReceiptLong,
-                            contentDescription = null,
-                            tint = colors.amberSoft,
-                            modifier = Modifier.size(28.dp)
-                        )
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "No orders placed yet",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = colors.textPrimary
-                        )
-                        Text(
-                            text = "Your confirmed Eat & Earn orders & receipts will appear here.",
-                            style = MaterialTheme.typography.bodySmall,
+                            text = if (selectedSubTab == OrdersSubTab.TRACK) {
+                                "LIVE ORDER TRACKING"
+                            } else {
+                                "DELIVERED & PAST ORDERS"
+                            },
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                letterSpacing = 1.1.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
                             color = colors.textSecondary
                         )
+                        val syncSubtitle = if (lastSyncedMillis > 0L) {
+                            "Synced at ${PkrFormatter.formatTimeOnly(lastSyncedMillis)} • Pull down to refresh"
+                        } else {
+                            "Pull down to check latest kitchen status"
+                        }
+                        Text(
+                            text = syncSubtitle,
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                            color = colors.textMuted
+                        )
+                    }
+
+                    IconButton(
+                        onClick = onPullToRefreshOrders,
+                        modifier = Modifier.testTag("refresh_order_status_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Refresh,
+                            contentDescription = "Refresh live order status",
+                            tint = colors.amberBright,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
             }
-        } else {
-            items(orders, key = { it.id }) { order ->
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = colors.surface,
-                    border = BorderStroke(1.dp, colors.border),
-                    shadowElevation = if (colors.isDark) 0.dp else 1.5.dp,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
-                        .clickable { onOrderClick(order) }
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+
+            // 4. Content for Selected Tab (Track vs History)
+            if (selectedSubTab == OrdersSubTab.TRACK) {
+                if (activeOrders.isEmpty()) {
+                    item(key = "empty_track_orders") {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = colors.surface,
+                            border = BorderStroke(1.dp, colors.border)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                val orderIdLabel = if (order.id.startsWith("ENE-", ignoreCase = true) || order.id.startsWith("#")) {
-                                    order.id
-                                } else {
-                                    "#${order.id}"
+                                Box(
+                                    modifier = Modifier
+                                        .size(56.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.amberContainer),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.LocalShipping,
+                                        contentDescription = null,
+                                        tint = colors.amberBright,
+                                        modifier = Modifier.size(28.dp)
+                                    )
                                 }
                                 Text(
-                                    text = orderIdLabel,
-                                    style = MaterialTheme.typography.titleSmall.copy(
-                                        fontFamily = JetBrainsMono,
-                                        fontWeight = FontWeight.ExtraBold
-                                    ),
-                                    color = colors.amberSoft
+                                    text = "No active orders right now",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = colors.textPrimary
                                 )
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = colors.skyContainer
-                                ) {
-                                    Text(
-                                        text = order.orderType,
-                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                                        color = colors.sky,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                    )
-                                }
-                            }
-                            Text(
-                                text = PkrFormatter.formatPkr(order.amount),
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontFamily = JetBrainsMono,
-                                    fontWeight = FontWeight.ExtraBold
-                                ),
-                                color = colors.emerald
-                            )
-                        }
-
-                        Text(
-                            text = order.itemsOrDescription,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.textPrimary,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-
-                        Text(
-                            text = "${order.paymentMethod} • ${PkrFormatter.formatDateTime(order.timestampMillis)}",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.textMuted
-                        )
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = colors.bg,
-                                border = BorderStroke(1.dp, colors.border),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(40.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable { onOrderClick(order) }
-                                    .testTag("view_receipt_button_${order.id}")
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxSize(),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
+                                Text(
+                                    text = "Place an order to track it live from our kitchen until Eat & Earn marks it Delivered.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textSecondary,
+                                    textAlign = TextAlign.Center
+                                )
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Button(
+                                    onClick = onBrowseMenu,
+                                    shape = RoundedCornerShape(14.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = colors.amber,
+                                        contentColor = colors.onAmber
+                                    ),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("track_empty_browse_menu_button")
                                 ) {
                                     Icon(
-                                        imageVector = Icons.AutoMirrored.Rounded.ReceiptLong,
+                                        imageVector = Icons.Rounded.RestaurantMenu,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Text("Order Now", fontWeight = FontWeight.ExtraBold)
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    items(activeOrders, key = { "track_${it.id}" }) { order ->
+                        LiveOrderTrackingCard(
+                            order = order,
+                            onViewReceipt = { onOrderClick(order) }
+                        )
+                    }
+                }
+            } else {
+                if (historyOrders.isEmpty()) {
+                    item(key = "empty_history_orders") {
+                        Surface(
+                            shape = RoundedCornerShape(20.dp),
+                            color = colors.surface,
+                            border = BorderStroke(1.dp, colors.border)
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(24.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(56.dp)
+                                        .clip(CircleShape)
+                                        .background(colors.surfaceElevated),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.History,
                                         contentDescription = null,
                                         tint = colors.amberSoft,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "View Receipt",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = colors.textPrimary
+                                        modifier = Modifier.size(28.dp)
                                     )
                                 }
-                            }
-
-                            Surface(
-                                shape = RoundedCornerShape(10.dp),
-                                color = colors.amber,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(40.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable { onReorderClick(order) }
-                                    .testTag("reorder_button_${order.id}")
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxSize(),
-                                    horizontalArrangement = Arrangement.Center,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Rounded.Replay,
-                                        contentDescription = "Reorder ${order.id}",
-                                        tint = colors.onAmber,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(
-                                        text = "Order Again",
-                                        style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.ExtraBold),
-                                        color = colors.onAmber
-                                    )
-                                }
+                                Text(
+                                    text = "No past orders yet",
+                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    color = colors.textPrimary
+                                )
+                                Text(
+                                    text = "Once Eat & Earn marks your order Delivered or Cancelled, it moves here for 1-tap Reorder and Receipt viewing.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colors.textSecondary,
+                                    textAlign = TextAlign.Center
+                                )
                             }
                         }
+                    }
+                } else {
+                    items(historyOrders, key = { "history_${it.id}" }) { order ->
+                        OrderHistoryCard(
+                            order = order,
+                            onViewReceipt = { onOrderClick(order) },
+                            onReorderClick = { onReorderClick(order) }
+                        )
                     }
                 }
             }
